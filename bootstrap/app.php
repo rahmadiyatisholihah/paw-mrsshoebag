@@ -20,10 +20,15 @@ $app = Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->reportable(function (\Throwable $e): void {
+        $exceptions->reportable(function (\Throwable $e): bool {
             if (isset($_ENV['VERCEL']) || getenv('VERCEL')) {
-                error_log('[VERCEL_ERROR] '.$e::class.': '.$e->getMessage().' @ '.$e->getFile().':'.$e->getLine());
+                $trace = implode(' | ', array_slice(explode("\n", $e->getTraceAsString()), 0, 5));
+                error_log('[VERCEL_ERROR] '.$e::class.': '.$e->getMessage().' @ '.$e->getFile().':'.$e->getLine().' || '.$trace);
+
+                return false;
             }
+
+            return true;
         });
 
         $exceptions->shouldRenderJsonWhen(
