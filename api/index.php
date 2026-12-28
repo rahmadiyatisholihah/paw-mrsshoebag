@@ -31,6 +31,7 @@ $defaults = [
     'CACHE_STORE' => 'database',
     'QUEUE_CONNECTION' => 'sync',
     'PROOF_MAX_MB' => '4',
+    'BCRYPT_ROUNDS' => '10',
 ];
 
 foreach ($defaults as $key => $value) {

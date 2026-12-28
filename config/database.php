@@ -67,7 +67,9 @@ return [
                             ? '/etc/pki/tls/certs/ca-bundle.crt'
                             : (file_exists('/etc/ssl/certs/ca-certificates.crt')
                                 ? '/etc/ssl/certs/ca-certificates.crt'
-                                : env('MYSQL_ATTR_SSL_CA')))
+                                : (file_exists('/etc/ssl/cert.pem')
+                                    ? '/etc/ssl/cert.pem'
+                                    : (openssl_get_cert_locations()['default_cert_file'] ?? env('MYSQL_ATTR_SSL_CA')))))
                         : null),
             ]) : [],
         ],
@@ -95,7 +97,9 @@ return [
                             ? '/etc/pki/tls/certs/ca-bundle.crt'
                             : (file_exists('/etc/ssl/certs/ca-certificates.crt')
                                 ? '/etc/ssl/certs/ca-certificates.crt'
-                                : env('MYSQL_ATTR_SSL_CA')))
+                                : (file_exists('/etc/ssl/cert.pem')
+                                    ? '/etc/ssl/cert.pem'
+                                    : (openssl_get_cert_locations()['default_cert_file'] ?? env('MYSQL_ATTR_SSL_CA')))))
                         : null),
             ]) : [],
         ],

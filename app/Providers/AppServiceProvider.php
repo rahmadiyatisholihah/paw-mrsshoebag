@@ -4,7 +4,9 @@ namespace App\Providers;
 
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -24,6 +26,15 @@ class AppServiceProvider extends ServiceProvider
     {
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
+        }
+
+        if ((isset($_ENV['VERCEL']) || getenv('VERCEL')) && ! $this->app->runningInConsole() && ! file_exists('/tmp/db_ready')) {
+            $needsSeed = ! Schema::hasTable('categories');
+            Artisan::call('migrate', ['--force' => true]);
+            if ($needsSeed) {
+                Artisan::call('db:seed', ['--force' => true]);
+            }
+            @file_put_contents('/tmp/db_ready', '1');
         }
 
         Paginator::defaultView('partials.pagination');
