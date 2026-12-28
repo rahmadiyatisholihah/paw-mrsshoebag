@@ -12,6 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '*');
+
         // Dipakai di routes/web.php: ->middleware('role:pemilik') atau 'role:pemilik,staf'
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureRole::class,
