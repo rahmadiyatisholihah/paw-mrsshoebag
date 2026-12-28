@@ -10,11 +10,15 @@
   },
   "routes": [
     {
-      "src": "/\\.htaccess",
+      "src": "^/$",
+      "dest": "/api/index.php"
+    },
+    {
+      "src": "^/\\.htaccess$",
       "status": 404
     },
     {
-      "src": "/index\\.php",
+      "src": "^/.*\\.php$",
       "dest": "/api/index.php"
     },
     {
