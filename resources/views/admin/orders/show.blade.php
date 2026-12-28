@@ -103,9 +103,18 @@
                 @include('partials.payment-badge', ['order' => $order])
             </div>
             @if ($order->payment_proof)
-                <a href="{{ asset('storage/' . $order->payment_proof) }}" target="_blank" rel="noopener">
-                    <img class="max-h-96 w-full rounded-control border-2 border-ink bg-paper object-contain" src="{{ asset('storage/' . $order->payment_proof) }}" alt="Bukti bayar dari {{ $order->customer_name }}" width="600" height="800">
-                </a>
+                @php
+                    $proofSrc = str_starts_with($order->payment_proof, 'data:') || str_starts_with($order->payment_proof, 'http')
+                        ? $order->payment_proof
+                        : asset('storage/' . $order->payment_proof);
+                @endphp
+                @if (str_starts_with($proofSrc, 'data:'))
+                    <img class="max-h-96 w-full rounded-control border-2 border-ink bg-paper object-contain" src="{{ $proofSrc }}" alt="Bukti bayar dari {{ $order->customer_name }}" width="600" height="800">
+                @else
+                    <a href="{{ $proofSrc }}" target="_blank" rel="noopener">
+                        <img class="max-h-96 w-full rounded-control border-2 border-ink bg-paper object-contain" src="{{ $proofSrc }}" alt="Bukti bayar dari {{ $order->customer_name }}" width="600" height="800">
+                    </a>
+                @endif
             @else
                 <p class="text-sm text-muted">Belum ada bukti bayar.</p>
             @endif

@@ -68,9 +68,18 @@ class ReportController extends Controller
         $filename = 'laporan-mrsshoebag-' . $report['from']->format('Ymd') . '-' . $report['to']->format('Ymd') . '.pdf';
 
         if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
-            return \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.reports.pdf', $report)
-                ->setPaper('a4', 'portrait')
-                ->download($filename);
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.reports.pdf', $report)
+                ->setPaper('a4', 'portrait');
+
+            if (getenv('VERCEL') || isset($_ENV['VERCEL'])) {
+                $pdf->setOption([
+                    'tempDir' => '/tmp/dompdf',
+                    'fontDir' => '/tmp/dompdf',
+                    'fontCache' => '/tmp/dompdf',
+                ]);
+            }
+
+            return $pdf->download($filename);
         }
 
         return view('admin.reports.pdf', $report + ['printable' => true]);

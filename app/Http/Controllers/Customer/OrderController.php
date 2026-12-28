@@ -105,17 +105,59 @@ class OrderController extends Controller
             'payment_proof.uploaded' => "Gambar gagal diupload. Pastikan ukurannya maksimal {$maxMb} MB, lalu coba lagi.",
         ]);
 
-        if ($order->payment_proof) {
-            Storage::disk('public')->delete($order->payment_proof);
+        if ($order->payment_proof && ! str_starts_with($order->payment_proof, 'data:') && ! str_starts_with($order->payment_proof, 'http')) {
+            try {
+                Storage::disk('public')->delete($order->payment_proof);
+            } catch (\Throwable) {
+                // Abaikan jika filesystem read-only (mis. Vercel).
+            }
         }
 
         $order->update([
-            'payment_proof' => $request->file('payment_proof')->store('bukti-bayar', 'public'),
+            'payment_proof' => $this->encodeProofImage($request->file('payment_proof')),
             'payment_status' => 'menunggu_verifikasi',
         ]);
 
         return redirect()->to($order->link('show'))
             ->with('success', 'Bukti bayar terkirim. Admin akan memverifikasi pembayaranmu.');
+    }
+
+    // Kompresi gambar bukti bayar menjadi Data URI agar tersimpan permanen di database
+    // (berfungsi normal di lingkungan read-only seperti Vercel maupun container ephemeral).
+    private function encodeProofImage(\Illuminate\Http\UploadedFile $file): string
+    {
+        $raw = file_get_contents($file->getRealPath());
+        $mime = $file->getMimeType() ?: 'image/jpeg';
+
+        if ($raw !== false && function_exists('imagecreatefromstring')) {
+            $img = @imagecreatefromstring($raw);
+            if ($img !== false) {
+                $width = imagesx($img);
+                $height = imagesy($img);
+                $maxWidth = 1200;
+
+                if ($width > $maxWidth && $height > 0) {
+                    $newHeight = (int) round($height * ($maxWidth / $width));
+                    $resized = imagecreatetruecolor($maxWidth, $newHeight);
+                    $white = imagecolorallocate($resized, 255, 255, 255);
+                    imagefill($resized, 0, 0, $white);
+                    imagecopyresampled($resized, $img, 0, 0, 0, 0, $maxWidth, $newHeight, $width, $height);
+                    imagedestroy($img);
+                    $img = $resized;
+                }
+
+                ob_start();
+                imagejpeg($img, null, 75);
+                $compressed = ob_get_clean();
+                imagedestroy($img);
+
+                if (is_string($compressed) && $compressed !== '') {
+                    return 'data:image/jpeg;base64,' . base64_encode($compressed);
+                }
+            }
+        }
+
+        return 'data:' . $mime . ';base64,' . base64_encode((string) $raw);
     }
 
     public function cancel(Request $request, Order $order)
