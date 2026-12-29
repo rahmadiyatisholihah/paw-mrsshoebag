@@ -31,7 +31,7 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
         }
 
-        if ((isset($_ENV['VERCEL']) || getenv('VERCEL')) && ! $this->app->runningInConsole() && ! file_exists('/tmp/db_ready')) {
+        if ((isset($_ENV['VERCEL']) || getenv('VERCEL')) && config('laundry.auto_migrate_on_boot') && ! $this->app->runningInConsole() && ! file_exists('/tmp/db_ready')) {
             $needsSeed = ! Schema::hasTable('categories');
             Artisan::call('migrate', ['--force' => true]);
             if ($needsSeed) {

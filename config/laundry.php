@@ -103,6 +103,10 @@ return [
     'google_reviews_cache_minutes' => (int) env('GOOGLE_REVIEWS_CACHE_MINUTES', 60),
     'google_reviews_min_rating' => (int) env('GOOGLE_REVIEWS_MIN_RATING', 1),
 
+    // (Opsional) Jalankan migrasi otomatis saat cold start Vercel.
+    // Set AUTO_MIGRATE_ON_BOOT=true sementara jika baru menambah file migrasi baru.
+    'auto_migrate_on_boot' => filter_var(env('AUTO_MIGRATE_ON_BOOT', false), FILTER_VALIDATE_BOOLEAN),
+
     // (Opsional) Token Fonnte untuk kirim WhatsApp otomatis.
     // Kalau kosong, WhatsApp dikirim manual lewat tombol wa.me.
     'fonnte_token' => env('FONNTE_TOKEN'),
