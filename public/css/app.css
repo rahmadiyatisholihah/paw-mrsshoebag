@@ -1,4 +1,4 @@
-/* Hallmark · theme: brand (chocolate primary from the Mrs. Shoe & Bag Linktree; peony + champagne for buttons and small marks) · direction: sweet-shop stationery after the owner's reference (grid paper, scalloped edges, punched ticket, check band, stripes) · display: Instrument Serif 400 · body: DM Sans · nav: chocolate slab with scalloped hem · footer: chocolate letter close · v2.0.0 */
+/* Hallmark · theme: brand (chocolate primary from the Mrs. Shoe & Bag Linktree; peony + champagne for buttons and small marks) · direction: sweet-shop stationery after the owner's reference (grid paper, scalloped edges, punched ticket, check band, stripes) · display: Poppins · body: Plus Jakarta Sans · nav: chocolate slab with scalloped hem · footer: chocolate letter close · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: S, stationery motifs are borrowed from the reference; they carry the owner's real items (category index, pricelist numbers, order ticket) rather than decoration alone */
 
 /* Tailwind CSS v4. Sumber: file ini. Hasil build: public/build (npm run build), atau public/css/app.css (cadangan tanpa npm). */
@@ -7,7 +7,7 @@
 @layer theme, base, components, utilities;
 @layer theme {
   :root, :host {
-    --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
       "Courier New", monospace;
     --spacing: 0.25rem;
@@ -45,7 +45,7 @@
     --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
     --default-font-family: var(--font-sans);
     --default-mono-font-family: var(--font-mono);
-    --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+    --font-display: 'Poppins', sans-serif;
     --color-paper: var(--brand-paper);
     --color-paper-2: var(--brand-paper-2);
     --color-paper-3: var(--brand-paper-3);
@@ -70,9 +70,9 @@
     --color-stop-ink: var(--brand-stop-ink);
     --radius-card: 14px;
     --radius-control: 8px;
-    --text-display: clamp(3rem, 5vw + 1rem, 6rem);
-    --text-section: clamp(2.5rem, 3vw + 1rem, 4.25rem);
-    --text-section--line-height: 1;
+    --text-display: clamp(2.5rem, 4vw + 1rem, 4.75rem);
+    --text-section: clamp(2rem, 2.6vw + 1rem, 3.5rem);
+    --text-section--line-height: 1.08;
   }
 }
 @layer base {
@@ -1215,20 +1215,6 @@
   --brand-stop-bg: oklch(93% 0.040 27);
   --brand-stop-ink: oklch(45% 0.150 27);
 }
-@font-face {
-  font-family: 'Instrument Serif';
-  src: url('/fonts/instrument-serif.woff') format('woff');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'DM Sans';
-  src: url('/fonts/dm-sans.woff') format('woff');
-  font-weight: 100 1000;
-  font-style: normal;
-  font-display: swap;
-}
 @layer base {
   html, body {
     overflow-x: clip;
@@ -1260,10 +1246,10 @@
   }
   h1, h2, h3 {
     font-family: var(--font-display);
-    --tw-font-weight: var(--font-weight-normal);
-    font-weight: var(--font-weight-normal);
-    letter-spacing: -0.01em;
-    line-height: 1;
+    --tw-font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: -0.025em;
+    line-height: 1.08;
     overflow-wrap: break-word;
     min-width: 0;
     text-wrap: balance;

@@ -1,4 +1,4 @@
-/* Hallmark · theme: brand (chocolate primary from the Mrs. Shoe & Bag Linktree; peony + champagne for buttons and small marks) · direction: sweet-shop stationery after the owner's reference (grid paper, scalloped edges, punched ticket, check band, stripes) · display: Instrument Serif 400 · body: DM Sans · nav: chocolate slab with scalloped hem · footer: chocolate letter close · v2.0.0 */
+/* Hallmark · theme: brand (chocolate primary from the Mrs. Shoe & Bag Linktree; peony + champagne for buttons and small marks) · direction: sweet-shop stationery after the owner's reference (grid paper, scalloped edges, punched ticket, check band, stripes) · display: Poppins · body: Plus Jakarta Sans · nav: chocolate slab with scalloped hem · footer: chocolate letter close · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: S, stationery motifs are borrowed from the reference; they carry the owner's real items (category index, pricelist numbers, order ticket) rather than decoration alone */
 
 /* Tailwind CSS v4. Sumber: file ini. Hasil build: public/build (npm run build), atau public/css/app.css (cadangan tanpa npm). */
@@ -42,8 +42,8 @@
 }
 
 @theme {
-    --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
-    --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Plus Jakarta Sans', sans-serif;
+    --font-display: 'Poppins', sans-serif;
 
     --color-paper: var(--brand-paper);
     --color-paper-2: var(--brand-paper-2);
@@ -72,15 +72,11 @@
     --radius-control: 8px;
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
-    --text-display: clamp(3rem, 5vw + 1rem, 6rem);
-    --text-display--line-height: 0.95;
-    --text-section: clamp(2.5rem, 3vw + 1rem, 4.25rem);
-    --text-section--line-height: 1;
+    --text-display: clamp(2.5rem, 4vw + 1rem, 4.75rem);
+    --text-display--line-height: 1.05;
+    --text-section: clamp(2rem, 2.6vw + 1rem, 3.5rem);
+    --text-section--line-height: 1.08;
 }
-
-/* Font disimpan di public/fonts, jadi tidak butuh internet saat demo. */
-@font-face { font-family: 'Instrument Serif'; src: url('/fonts/instrument-serif.woff') format('woff'); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: 'DM Sans'; src: url('/fonts/dm-sans.woff') format('woff'); font-weight: 100 1000; font-style: normal; font-display: swap; }
 
 /* ---------- Dasar ---------- */
 @layer base {
@@ -91,7 +87,7 @@
     :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
     .on-dark :focus-visible { outline-color: var(--color-champagne); }
     .on-dark .on-light :focus-visible { outline-color: var(--color-ink); }
-    h1, h2, h3 { @apply font-display font-normal; letter-spacing: -0.01em; line-height: 1; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+    h1, h2, h3 { @apply font-display font-bold; letter-spacing: -0.025em; line-height: 1.08; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
     p { text-wrap: pretty; }
     [hidden] { display: none !important; }
     .num { font-variant-numeric: tabular-nums; }
