@@ -61,7 +61,7 @@
                 <div><dt class="text-muted">Antar ke</dt><dd class="font-bold">{{ config('laundry.store_name') }}</dd></div>
             </dl>
             <div class="mt-4 grid gap-2">
-                <a class="btn-quiet" href="{{ $adminWaLink }}" target="_blank" rel="noopener">Chat toko di WhatsApp</a>
+                <a class="btn-quiet" href="{{ $adminWaLink }}" target="_blank" rel="noopener noreferrer">Chat toko di WhatsApp</a>
                 @if ($order->canBeCancelled() && $order->payment_status === 'belum_bayar')
                     <form method="POST" action="{{ $order->link('cancel') }}" onsubmit="return confirm('Batalkan booking ini?')">
                         @csrf @method('PATCH')

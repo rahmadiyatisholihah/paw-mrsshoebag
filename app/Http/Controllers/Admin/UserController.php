@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 // Data master: akun admin & staf. Khusus admin ("kelola pengguna").
@@ -44,6 +46,13 @@ class UserController extends Controller
     {
         $user = User::create($this->validated($request));
 
+        Log::info('audit.user_created', [
+            'actor_id' => $request->user()->id,
+            'target_user_id' => $user->id,
+            'role' => $user->role,
+            'ip' => $request->ip(),
+        ]);
+
         return redirect()->route('admin.users.index')->with('success', 'Akun ' . $user->name . ' (' . $user->roleLabel() . ') dibuat.');
     }
 
@@ -65,7 +74,30 @@ class UserController extends Controller
             return back()->withInput()->with('error', 'Harus ada minimal satu akun admin.');
         }
 
+        $roleChanged = $user->role !== $data['role'];
+        $passwordChanged = isset($data['password']);
+        $oldRole = $user->role;
+
         $user->update($data);
+
+        if (($roleChanged || $passwordChanged) && config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))
+                ->where('user_id', $user->id)
+                ->when($user->is($request->user()), fn ($q) => $q->where('id', '!=', $request->session()->getId()))
+                ->delete();
+        }
+        if ($passwordChanged && $user->is($request->user())) {
+            $request->session()->regenerate();
+        }
+
+        Log::info('audit.user_updated', [
+            'actor_id' => $request->user()->id,
+            'target_user_id' => $user->id,
+            'role_before' => $oldRole,
+            'role_after' => $user->role,
+            'password_changed' => $passwordChanged,
+            'ip' => $request->ip(),
+        ]);
 
         return redirect()->route('admin.users.index')->with('success', 'Akun ' . $user->name . ' diperbarui.');
     }
@@ -81,7 +113,21 @@ class UserController extends Controller
             return back()->with('error', 'Harus ada minimal satu akun admin.');
         }
 
+        $targetId = $user->id;
+        $targetRole = $user->role;
+
+        if (config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
+        }
+
         $user->delete();
+
+        Log::info('audit.user_deleted', [
+            'actor_id' => $request->user()->id,
+            'target_user_id' => $targetId,
+            'role' => $targetRole,
+            'ip' => $request->ip(),
+        ]);
 
         return redirect()->route('admin.users.index')->with('success', 'Akun ' . $user->name . ' dihapus.');
     }
@@ -96,17 +142,17 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($user?->id)],
-            'phone' => ['nullable', 'regex:/^[0-9+\-\s]{9,20}$/'],
+            'phone' => ['nullable', 'string', 'max:20', WhatsAppService::validationRule()],
             'role' => ['required', Rule::in(User::INTERNAL_ROLES)],
             // Password wajib saat membuat akun; saat edit boleh dikosongkan (tidak diganti).
-            'password' => [$user ? 'nullable' : 'required', 'string', 'min:6', 'confirmed'],
+            'password' => [$user ? 'nullable' : 'required', 'string', 'min:8', 'max:72', 'confirmed'],
         ], [
             'name.required' => 'Nama wajib diisi.',
             'email.unique' => 'Email ini sudah dipakai akun lain.',
-            'phone.regex' => 'Nomor WhatsApp tidak valid. Contoh: 081234567890',
             'role.in' => 'Peran harus Admin atau Staf.',
             'password.required' => 'Password wajib diisi untuk akun baru.',
-            'password.min' => 'Password minimal 6 karakter.',
+            'password.min' => 'Password minimal 8 karakter.',
+            'password.max' => 'Password maksimal 72 karakter.',
             'password.confirmed' => 'Konfirmasi password tidak sama.',
         ]);
 

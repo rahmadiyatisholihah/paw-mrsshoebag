@@ -37,12 +37,14 @@ class ReportController extends Controller
             fputcsv($out, ['Belum dibayar', $report['summary']['unpaid']], ';');
             fputcsv($out, [], ';');
 
+            $safeCell = static fn (string $v): string => preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
+
             fputcsv($out, ['Kode', 'Tanggal', 'Customer', 'WhatsApp', 'Barang', 'Status', 'Pembayaran', 'Total'], ';');
             foreach ($report['orders'] as $order) {
                 fputcsv($out, [
                     $order->code,
                     $order->created_at->format('d/m/Y H:i'),
-                    $order->customer_name,
+                    $safeCell($order->customer_name),
                     '+' . $order->whatsapp,
                     $order->items->count(),
                     $order->statusLabel(),

@@ -15,7 +15,7 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
 });
 
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
@@ -30,10 +30,10 @@ Route::middleware(EnsureCustomer::class)
     ->prefix('customer')->name('customer.')
     ->group(function () {
         Route::get('/booking', [Customer\OrderController::class, 'create'])->name('orders.create');
-        Route::post('/orders', [Customer\OrderController::class, 'store'])->name('orders.store');
+        Route::post('/orders', [Customer\OrderController::class, 'store'])->middleware('throttle:booking')->name('orders.store');
         Route::get('/orders/{order}', [Customer\OrderController::class, 'show'])->name('orders.show');
         Route::get('/orders/{order}/pay', [Customer\OrderController::class, 'pay'])->name('orders.pay');
-        Route::post('/orders/{order}/pay', [Customer\OrderController::class, 'uploadProof'])->name('orders.upload-proof');
+        Route::post('/orders/{order}/pay', [Customer\OrderController::class, 'uploadProof'])->middleware('throttle:upload-proof')->name('orders.upload-proof');
         Route::patch('/orders/{order}/cancel', [Customer\OrderController::class, 'cancel'])->name('orders.cancel');
     });
 

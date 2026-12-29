@@ -11,10 +11,10 @@
     @csrf
     @if ($user->exists) @method('PUT') @endif
 
-    @foreach ([['name', 'Nama', 'text', 'name', true], ['email', 'Email', 'email', 'email', true], ['phone', 'Nomor WhatsApp', 'tel', 'tel', false]] as [$name, $label, $type, $auto, $required])
+    @foreach ([['name', 'Nama', 'text', 'name', true, 100], ['email', 'Email', 'email', 'email', true, 150], ['phone', 'Nomor WhatsApp', 'tel', 'tel', false, 20]] as [$name, $label, $type, $auto, $required, $max])
         <div class="field">
             <label class="label" for="{{ $name }}">{{ $label }}</label>
-            <input class="input" id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" autocomplete="{{ $auto }}" value="{{ old($name, $user->$name) }}" @if ($required) required @endif @error($name) aria-invalid="true" @enderror>
+            <input class="input" id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" maxlength="{{ $max }}" autocomplete="{{ $auto }}" value="{{ old($name, $user->$name) }}" @if ($required) required @endif @if ($name === 'phone') pattern="[0-9+\-\s()]{9,20}" title="Nomor WhatsApp valid, contoh: 081234567890" @endif @error($name) aria-invalid="true" @enderror>
             @error($name)<span class="error">{{ $message }}</span>@enderror
         </div>
     @endforeach
@@ -35,12 +35,12 @@
     <div class="grid gap-4 sm:grid-cols-2">
         <div class="field">
             <label class="label" for="password">{{ $user->exists ? 'Password baru' : 'Password' }}</label>
-            <input class="input" id="password" name="password" type="password" autocomplete="new-password" @unless ($user->exists) required @endunless @error('password') aria-invalid="true" @enderror>
-            @error('password')<span class="error">{{ $message }}</span>@else<span class="help">{{ $user->exists ? 'Kosongkan kalau tidak diganti.' : 'Minimal 6 karakter.' }}</span>@enderror
+            <input class="input" id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" @unless ($user->exists) required @endunless @error('password') aria-invalid="true" @enderror>
+            @error('password')<span class="error">{{ $message }}</span>@else<span class="help">{{ $user->exists ? 'Minimal 8 karakter. Kosongkan kalau tidak diganti.' : 'Minimal 8 karakter.' }}</span>@enderror
         </div>
         <div class="field">
             <label class="label" for="password_confirmation">Ulangi password</label>
-            <input class="input" id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password">
+            <input class="input" id="password_confirmation" name="password_confirmation" type="password" minlength="8" maxlength="72" autocomplete="new-password">
         </div>
     </div>
 

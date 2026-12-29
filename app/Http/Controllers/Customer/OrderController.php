@@ -8,7 +8,9 @@ use App\Services\BookingService;
 use App\Services\OrderNotifier;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -58,7 +60,7 @@ class OrderController extends Controller
     private function authorizeOrder(Request $request, Order $order): void
     {
         $isOwner = $request->user() && $order->user_id === $request->user()->id;
-        $hasToken = hash_equals($order->access_token, (string) $request->query('t'));
+        $hasToken = $order->access_token !== '' && hash_equals($order->access_token, (string) $request->query('t'));
 
         abort_unless($isOwner || $hasToken, 404);
     }
@@ -97,26 +99,35 @@ class OrderController extends Controller
         $maxMb = config('laundry.proof_max_mb');
 
         $request->validate([
-            'payment_proof' => 'required|image|max:' . $maxMb * 1024, // aturan max memakai KB
+            'payment_proof' => 'required|file|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|dimensions:max_width=6000,max_height=6000|max:' . $maxMb * 1024, // aturan max memakai KB
         ], [
             'payment_proof.required' => 'Upload screenshot bukti pembayaran QRIS.',
-            'payment_proof.image' => 'Bukti bayar harus berupa gambar (JPG/PNG).',
+            'payment_proof.mimes' => 'Bukti bayar harus berupa gambar JPG, PNG, atau WebP.',
+            'payment_proof.mimetypes' => 'Bukti bayar harus berupa gambar JPG, PNG, atau WebP yang valid.',
+            'payment_proof.dimensions' => 'Dimensi gambar terlalu besar (maksimal 6000x6000 piksel).',
             'payment_proof.max' => "Ukuran gambar maksimal {$maxMb} MB.",
             'payment_proof.uploaded' => "Gambar gagal diupload. Pastikan ukurannya maksimal {$maxMb} MB, lalu coba lagi.",
         ]);
 
-        if ($order->payment_proof && ! str_starts_with($order->payment_proof, 'data:') && ! str_starts_with($order->payment_proof, 'http')) {
-            try {
-                Storage::disk('public')->delete($order->payment_proof);
-            } catch (\Throwable) {
-                // Abaikan jika filesystem read-only (mis. Vercel).
-            }
-        }
+        $encodedProof = $this->encodeProofImage($request->file('payment_proof'));
 
-        $order->update([
-            'payment_proof' => $this->encodeProofImage($request->file('payment_proof')),
-            'payment_status' => 'menunggu_verifikasi',
-        ]);
+        DB::transaction(function () use ($order, $encodedProof) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            abort_unless($locked->canPay(), 403);
+
+            if ($locked->payment_proof && ! str_starts_with($locked->payment_proof, 'data:') && ! str_starts_with($locked->payment_proof, 'http')) {
+                try {
+                    Storage::disk('public')->delete($locked->payment_proof);
+                } catch (\Throwable) {
+                    // Abaikan jika filesystem read-only (mis. Vercel).
+                }
+            }
+
+            $locked->update([
+                'payment_proof' => $encodedProof,
+                'payment_status' => 'menunggu_verifikasi',
+            ]);
+        });
 
         return redirect()->to($order->link('show'))
             ->with('success', 'Bukti bayar terkirim. Admin akan memverifikasi pembayaranmu.');
@@ -129,46 +140,66 @@ class OrderController extends Controller
         $raw = file_get_contents($file->getRealPath());
         $mime = $file->getMimeType() ?: 'image/jpeg';
 
-        if ($raw !== false && function_exists('imagecreatefromstring')) {
+        if ($raw === false || $raw === '') {
+            throw ValidationException::withMessages([
+                'payment_proof' => 'File gambar tidak dapat dibaca. Silakan coba upload ulang.',
+            ]);
+        }
+
+        if (function_exists('imagecreatefromstring')) {
             $img = @imagecreatefromstring($raw);
-            if ($img !== false) {
-                $width = imagesx($img);
-                $height = imagesy($img);
-                $maxWidth = 1200;
+            if ($img === false) {
+                throw ValidationException::withMessages([
+                    'payment_proof' => 'File tidak dikenali sebagai gambar yang valid. Gunakan JPG, PNG, atau WebP.',
+                ]);
+            }
 
-                if ($width > $maxWidth && $height > 0) {
-                    $newHeight = (int) round($height * ($maxWidth / $width));
-                    $resized = imagecreatetruecolor($maxWidth, $newHeight);
-                    $white = imagecolorallocate($resized, 255, 255, 255);
-                    imagefill($resized, 0, 0, $white);
-                    imagecopyresampled($resized, $img, 0, 0, 0, 0, $maxWidth, $newHeight, $width, $height);
-                    imagedestroy($img);
-                    $img = $resized;
-                }
+            $width = imagesx($img);
+            $height = imagesy($img);
+            $maxWidth = 1200;
 
-                ob_start();
-                imagejpeg($img, null, 75);
-                $compressed = ob_get_clean();
+            if ($width > $maxWidth && $height > 0) {
+                $newHeight = (int) round($height * ($maxWidth / $width));
+                $resized = imagecreatetruecolor($maxWidth, $newHeight);
+                $white = imagecolorallocate($resized, 255, 255, 255);
+                imagefill($resized, 0, 0, $white);
+                imagecopyresampled($resized, $img, 0, 0, 0, 0, $maxWidth, $newHeight, $width, $height);
                 imagedestroy($img);
+                $img = $resized;
+            }
 
-                if (is_string($compressed) && $compressed !== '') {
-                    return 'data:image/jpeg;base64,' . base64_encode($compressed);
-                }
+            ob_start();
+            imagejpeg($img, null, 75);
+            $compressed = ob_get_clean();
+            imagedestroy($img);
+
+            if (is_string($compressed) && $compressed !== '') {
+                return 'data:image/jpeg;base64,' . base64_encode($compressed);
             }
         }
 
-        return 'data:' . $mime . ';base64,' . base64_encode((string) $raw);
+        return 'data:' . $mime . ';base64,' . base64_encode($raw);
     }
 
     public function cancel(Request $request, Order $order)
     {
         $this->authorizeOrder($request, $order);
 
-        if (! $order->canBeCancelled() || $order->payment_status !== 'belum_bayar') {
+        $cancelled = DB::transaction(function () use ($order) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if (! $locked->canBeCancelled() || $locked->payment_status !== 'belum_bayar') {
+                return false;
+            }
+
+            $locked->update(['status' => 'dibatalkan']);
+
+            return true;
+        });
+
+        if (! $cancelled) {
             return back()->with('error', 'Booking yang sudah dibayar / dikonfirmasi tidak bisa dibatalkan. Silakan hubungi admin.');
         }
-
-        $order->update(['status' => 'dibatalkan']);
 
         return back()->with('success', 'Booking ' . $order->code . ' dibatalkan.');
     }

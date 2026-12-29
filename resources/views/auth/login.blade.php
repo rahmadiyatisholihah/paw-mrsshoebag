@@ -9,12 +9,12 @@
     @csrf
     <div class="field">
         <label class="label" for="email">Email</label>
-        <input class="input" id="email" name="email" type="email" autocomplete="email" value="{{ old('email') }}" required autofocus @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
+        <input class="input" id="email" name="email" type="email" maxlength="150" autocomplete="email" value="{{ old('email') }}" required autofocus @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
         @error('email')<span class="error" id="email-error">{{ $message }}</span>@enderror
     </div>
     <div class="field">
         <label class="label" for="password">Password</label>
-        <input class="input" id="password" name="password" type="password" autocomplete="current-password" required @error('password') aria-invalid="true" @enderror>
+        <input class="input" id="password" name="password" type="password" maxlength="255" autocomplete="current-password" required @error('password') aria-invalid="true" @enderror>
         @error('password')<span class="error">{{ $message }}</span>@enderror
     </div>
     <label class="check"><input type="checkbox" name="remember" value="1"> Ingat saya</label>

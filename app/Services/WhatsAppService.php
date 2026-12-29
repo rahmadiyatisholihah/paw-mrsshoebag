@@ -8,6 +8,31 @@ use Illuminate\Support\Facades\Log;
 
 class WhatsAppService
 {
+    public const INVALID_MESSAGE = 'Nomor WhatsApp tidak valid. Contoh: 081234567890';
+
+    // Validasi ketat: hanya karakter telepon yang diizinkan, dan hasil normalisasinya 9-15 digit valid.
+    public static function isValid(string $number): bool
+    {
+        $trimmed = trim($number);
+        if (! preg_match('/^[0-9+\-\s()]{9,20}$/', $trimmed)) {
+            return false;
+        }
+
+        $normalized = self::normalize($trimmed);
+
+        return (bool) preg_match('/^(?:62[1-9][0-9]{7,13}|(?!62)[1-9][0-9]{8,14})$/', $normalized);
+    }
+
+    // Rule validasi konsisten untuk registrasi, booking, profil, dan data akun.
+    public static function validationRule(): \Closure
+    {
+        return static function (string $attribute, mixed $value, \Closure $fail): void {
+            if (! is_string($value) || ! self::isValid($value)) {
+                $fail(self::INVALID_MESSAGE);
+            }
+        };
+    }
+
     // Ubah "0812-3456 789" atau "+62812..." menjadi "62812..."
     public static function normalize(string $number): string
     {

@@ -11,6 +11,7 @@ use App\Services\WhatsAppService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
@@ -97,14 +98,17 @@ class OrderController extends Controller
             'status' => 'required|in:' . implode(',', array_keys(Order::STATUSES)),
             'payment_status' => 'required|in:' . implode(',', array_keys(Order::PAYMENT_STATUSES)),
             'estimated_done' => 'nullable|date',
-            'total' => 'required|integer|min:0', // total final bisa diubah (untuk harga rentang)
+            'total' => 'required|integer|min:0|max:1000000000', // total final bisa diubah (untuk harga rentang)
             'admin_note' => 'nullable|string|max:500',
         ], [
             'total.required' => 'Total wajib diisi.',
             'total.min' => 'Total tidak boleh minus.',
+            'total.max' => 'Total terlalu besar.',
             'estimated_done.date' => 'Tanggal perkiraan selesai tidak valid.',
         ]);
 
+        $statusBefore = $order->status;
+        $paymentBefore = $order->payment_status;
         $statusChanged = $order->status !== $data['status'];
         $isPaid = $data['payment_status'] === 'lunas';
         // Lunas tanpa tanggal: misal customer bayar QRIS langsung di toko. Batal lunas: tanggalnya ikut dihapus.
@@ -128,6 +132,17 @@ class OrderController extends Controller
             $order->update($data);
         });
 
+        Log::info('audit.order_updated', [
+            'actor_id' => $request->user()->id,
+            'order_id' => $order->id,
+            'order_code' => $order->code,
+            'status_before' => $statusBefore,
+            'status_after' => $data['status'],
+            'payment_before' => $paymentBefore,
+            'payment_after' => $data['payment_status'],
+            'ip' => $request->ip(),
+        ]);
+
         if (($statusChanged || $priceFinalized) && $request->boolean('notify')) {
             return $this->sendNotification($order, $statusChanged ? 'Status pesanan: ' . $order->statusLabel() : 'Harga final pesananmu sudah ada');
         }
@@ -136,13 +151,28 @@ class OrderController extends Controller
     }
 
     // Tombol cepat "Konfirmasi Pesanan".
-    public function confirm(Order $order)
+    public function confirm(Request $request, Order $order)
     {
-        if ($order->status !== 'menunggu_konfirmasi') {
+        $confirmed = DB::transaction(function () use ($order) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'menunggu_konfirmasi') {
+                return false;
+            }
+            $locked->update(['status' => 'dikonfirmasi']);
+
+            return true;
+        });
+
+        if (! $confirmed) {
             return back()->with('error', 'Pesanan ini sudah dikonfirmasi sebelumnya.');
         }
 
-        $order->update(['status' => 'dikonfirmasi']);
+        Log::info('audit.order_confirmed', [
+            'actor_id' => $request->user()->id,
+            'order_id' => $order->id,
+            'order_code' => $order->code,
+            'ip' => $request->ip(),
+        ]);
 
         return $this->sendNotification($order, 'Pesanan kamu sudah dikonfirmasi');
     }
@@ -152,21 +182,41 @@ class OrderController extends Controller
     {
         $request->validate(['action' => 'required|in:terima,tolak']);
 
-        // Halaman admin bisa saja belum dimuat ulang dan bukti bayarnya sudah diproses orang lain.
-        if ($order->payment_status !== 'menunggu_verifikasi') {
-            return back()->with('error', 'Tidak ada bukti bayar yang menunggu verifikasi. Status pembayaran sekarang: ' . $order->paymentLabel() . '.');
+        $result = DB::transaction(function () use ($request, $order) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            // Halaman admin bisa saja belum dimuat ulang dan bukti bayarnya sudah diproses orang lain.
+            if ($locked->payment_status !== 'menunggu_verifikasi') {
+                return ['ok' => false, 'label' => $locked->paymentLabel()];
+            }
+
+            if ($request->action === 'terima') {
+                $locked->update(['payment_status' => 'lunas', 'paid_at' => now()]);
+            } else {
+                $locked->update([
+                    'payment_status' => 'belum_bayar',
+                    'admin_note' => 'Bukti bayar belum sesuai. Silakan upload ulang bukti pembayaran QRIS.',
+                ]);
+            }
+
+            return ['ok' => true];
+        });
+
+        if (! $result['ok']) {
+            return back()->with('error', 'Tidak ada bukti bayar yang menunggu verifikasi. Status pembayaran sekarang: ' . $result['label'] . '.');
         }
+
+        Log::info('audit.payment_verified', [
+            'actor_id' => $request->user()->id,
+            'order_id' => $order->id,
+            'order_code' => $order->code,
+            'action' => $request->action,
+            'ip' => $request->ip(),
+        ]);
 
         if ($request->action === 'terima') {
-            $order->update(['payment_status' => 'lunas', 'paid_at' => now()]);
-
             return $this->sendNotification($order, 'Pembayaran diterima');
         }
-
-        $order->update([
-            'payment_status' => 'belum_bayar',
-            'admin_note' => 'Bukti bayar belum sesuai. Silakan upload ulang bukti pembayaran QRIS.',
-        ]);
 
         return $this->sendNotification($order, 'Bukti pembayaran perlu diupload ulang');
     }

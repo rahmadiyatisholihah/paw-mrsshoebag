@@ -79,12 +79,12 @@
                 <div class="grid gap-4 sm:grid-cols-3">
                     <div class="field">
                         <label class="label" for="tot">Total final (Rp)</label>
-                        <input class="input num" id="tot" name="total" type="number" inputmode="numeric" min="0" step="1000" value="{{ old('total', $order->total) }}" @error('total') aria-invalid="true" @enderror>
+                        <input class="input num" id="tot" name="total" type="number" inputmode="numeric" min="0" max="1000000000" step="1000" value="{{ old('total', $order->total) }}" @error('total') aria-invalid="true" @enderror>
                         @error('total')<span class="error">{{ $message }}</span>@else<span class="help">{{ $order->needs_quote ? 'Masih perkiraan. Isi harga final.' : 'Ubah bila harganya berubah.' }}</span>@enderror
                     </div>
                     <div class="field sm:col-span-2">
                         <label class="label" for="an">Catatan untuk customer</label>
-                        <input class="input" id="an" name="admin_note" value="{{ old('admin_note', $order->admin_note) }}" placeholder="Contoh: sol agak lepas, sudah kami lem ulang">
+                        <input class="input" id="an" name="admin_note" maxlength="500" value="{{ old('admin_note', $order->admin_note) }}" placeholder="Contoh: sol agak lepas, sudah kami lem ulang">
                     </div>
                 </div>
                 @if ($order->needs_quote)

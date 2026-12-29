@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
@@ -21,19 +22,31 @@ class ProfileController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($user->id)],
-            'phone' => ['required', 'regex:/^[0-9+\-\s]{9,20}$/'],
-            'password' => 'nullable|string|min:6|confirmed',
+            'phone' => ['required', 'string', 'max:20', WhatsAppService::validationRule()],
+            'password' => 'nullable|string|min:8|max:72|confirmed',
         ], [
-            'phone.regex' => 'Nomor WhatsApp tidak valid. Contoh: 081234567890',
+            'password.min' => 'Password minimal 8 karakter.',
+            'password.max' => 'Password maksimal 72 karakter.',
         ]);
 
+        $passwordChanged = ! empty($data['password']);
         $user->name = $data['name'];
         $user->email = $data['email'];
         $user->phone = WhatsAppService::normalize($data['phone']);
-        if (! empty($data['password'])) {
+        if ($passwordChanged) {
             $user->password = $data['password'];
         }
         $user->save();
+
+        if ($passwordChanged) {
+            $request->session()->regenerate();
+            if (config('session.driver') === 'database') {
+                DB::table(config('session.table', 'sessions'))
+                    ->where('user_id', $user->id)
+                    ->where('id', '!=', $request->session()->getId())
+                    ->delete();
+            }
+        }
 
         return back()->with('success', 'Profil berhasil diperbarui.');
     }

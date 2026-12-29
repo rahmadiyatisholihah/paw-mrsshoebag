@@ -56,7 +56,6 @@ class BookingDanLaporanTest extends TestCase
 
     public function test_bukti_bayar_maksimal_10_mb(): void
     {
-        Storage::fake('public');
         $order = Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->firstOrFail();
         $gambar = fn (int $kb) => UploadedFile::fake()->image('bukti.png')->size($kb);
 
@@ -67,7 +66,7 @@ class BookingDanLaporanTest extends TestCase
         $this->post($order->link('upload-proof'), ['payment_proof' => $gambar(10 * 1024)])->assertSessionHasNoErrors();
         $order->refresh();
         $this->assertSame('menunggu_verifikasi', $order->payment_status);
-        Storage::disk('public')->assertExists($order->payment_proof);
+        $this->assertStringStartsWith('data:image/jpeg;base64,', (string) $order->payment_proof);
     }
 
     // PHP harus menerima file yang lebih besar dari batas aplikasi, supaya pesan errornya dari aplikasi.

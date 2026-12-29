@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -13,6 +14,9 @@ class AuthController extends Controller
 {
     // Salah password sebanyak ini dalam 1 menit = harus menunggu dulu.
     private const MAX_LOGIN_ATTEMPTS = 5;
+
+    // Batas percobaan gagal per IP (mencegah password spraying ke banyak email).
+    private const MAX_IP_LOGIN_ATTEMPTS = 20;
 
     // Ke mana user diarahkan setelah login, sesuai role-nya.
     public static function homeFor(User $user): string
@@ -28,15 +32,21 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $credentials = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required',
+            'email' => 'required|email|max:150',
+            'password' => 'required|string|max:255',
         ]);
 
-        // Dibatasi per email + alamat IP, supaya password tidak bisa ditebak terus-menerus.
+        // Dibatasi per email + alamat IP dan juga per IP untuk mencegah credential stuffing.
         $limitKey = 'login:' . Str::lower($credentials['email']) . '|' . $request->ip();
-        if (RateLimiter::tooManyAttempts($limitKey, self::MAX_LOGIN_ATTEMPTS)) {
+        $ipLimitKey = 'login-ip:' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($limitKey, self::MAX_LOGIN_ATTEMPTS)
+            || RateLimiter::tooManyAttempts($ipLimitKey, self::MAX_IP_LOGIN_ATTEMPTS)) {
+            $seconds = max(RateLimiter::availableIn($limitKey), RateLimiter::availableIn($ipLimitKey));
+            Log::warning('audit.login_throttled', ['ip' => $request->ip()]);
+
             return back()
-                ->withErrors(['email' => 'Terlalu banyak percobaan login. Coba lagi dalam ' . RateLimiter::availableIn($limitKey) . ' detik.'])
+                ->withErrors(['email' => 'Terlalu banyak percobaan login. Coba lagi dalam ' . $seconds . ' detik.'])
                 ->onlyInput('email');
         }
 
@@ -50,6 +60,8 @@ class AuthController extends Controller
         }
 
         RateLimiter::hit($limitKey, 60);
+        RateLimiter::hit($ipLimitKey, 60);
+        Log::info('audit.login_failed', ['ip' => $request->ip()]);
 
         return back()
             ->withErrors(['email' => 'Email atau password salah.'])
@@ -67,11 +79,12 @@ class AuthController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'email' => 'required|email|max:150|unique:users,email',
-            'phone' => ['required', 'regex:/^[0-9+\-\s]{9,20}$/'],
-            'password' => 'required|string|min:6|confirmed',
+            'phone' => ['required', 'string', 'max:20', WhatsAppService::validationRule()],
+            'password' => 'required|string|min:8|max:72|confirmed',
         ], [
-            'phone.regex' => 'Nomor WhatsApp tidak valid. Contoh: 081234567890',
             'email.unique' => 'Email ini sudah terdaftar. Silakan login.',
+            'password.min' => 'Password minimal 8 karakter.',
+            'password.max' => 'Password maksimal 72 karakter.',
         ]);
 
         $user = User::create([

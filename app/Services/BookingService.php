@@ -8,6 +8,7 @@ use App\Models\Service;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 // Membuat pesanan. Dipakai booking customer dan input pesanan oleh staf, supaya aturan & hitungannya sama.
 class BookingService
@@ -49,7 +50,7 @@ class BookingService
 
         return [
             'customer_name' => 'required|string|max:100',
-            'whatsapp' => ['required', 'regex:/^[0-9+\-\s]{9,20}$/'],
+            'whatsapp' => ['required', 'string', 'max:20', WhatsAppService::validationRule()],
             'notes' => 'nullable|string|max:500',
             'is_express' => 'nullable|boolean',
             'on_site' => 'nullable|boolean',
@@ -57,19 +58,19 @@ class BookingService
             'items.*.service_id' => ['required', Rule::in($bookable->where('is_addon', false)->pluck('id'))],
             'items.*.item_name' => 'required|string|max:100',
             'items.*.qty' => 'required|numeric|min:0.5|max:500',
-            'items.*.addons' => 'nullable|array',
-            'items.*.addons.*' => [Rule::in($bookable->where('is_addon', true)->pluck('id'))],
+            'items.*.addons' => 'nullable|array|max:20',
+            'items.*.addons.*' => ['distinct', Rule::in($bookable->where('is_addon', true)->pluck('id'))],
         ];
     }
 
     public static function messages(): array
     {
         return [
-            'whatsapp.regex' => 'Nomor WhatsApp tidak valid. Contoh: 081234567890',
             'items.required' => 'Tambahkan minimal 1 barang.',
             'items.*.service_id.required' => 'Pilih treatment untuk setiap barang.',
             'items.*.service_id.in' => 'Ada layanan yang sudah tidak tersedia. Silakan pilih layanan lain.',
             'items.*.addons.*.in' => 'Ada treatment tambahan yang sudah tidak tersedia. Silakan cek lagi daftar barangmu.',
+            'items.*.addons.*.distinct' => 'Treatment tambahan tidak boleh dipilih dua kali pada barang yang sama.',
             'items.*.item_name.required' => 'Nama barang wajib diisi (contoh: Nike Air Force 1).',
         ];
     }
@@ -94,16 +95,23 @@ class BookingService
             $maxDays = 1;
             $needsQuote = false;
 
-            foreach ($data['items'] as $row) {
+            foreach ($data['items'] as $index => $row) {
                 // Harga selalu diambil dari database, bukan dari form (supaya tidak bisa diakali).
                 $service = Service::active()->main()->findOrFail($row['service_id']);
 
                 // Treatment tambahan hanya yang memang milik kategori barang ini.
+                $requestedAddonIds = array_values(array_unique(array_map('intval', $row['addons'] ?? [])));
                 $addons = Service::active()
                     ->where('is_addon', true)
                     ->where('category_id', $service->category_id)
-                    ->whereIn('id', $row['addons'] ?? [])
+                    ->whereIn('id', $requestedAddonIds)
                     ->get();
+
+                if ($addons->count() !== count($requestedAddonIds)) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.addons" => 'Treatment tambahan tidak sesuai dengan kategori barang yang dipilih.',
+                    ]);
+                }
 
                 $qty = $service->cleanQty((float) $row['qty']);
                 $addonsTotal = (int) $addons->sum('price');
@@ -126,8 +134,15 @@ class BookingService
                 $needsQuote = $needsQuote || $service->needsQuote() || $addons->contains(fn ($a) => $a->needsQuote());
             }
 
+            $finalTotal = Order::calculateTotal($itemsTotal, $order->is_express, $order->on_site);
+            if ($finalTotal > 1000000000) {
+                throw ValidationException::withMessages([
+                    'items' => 'Total pesanan melebihi batas transaksi online. Silakan hubungi admin untuk pesanan dalam jumlah sangat besar.',
+                ]);
+            }
+
             $order->update([
-                'total' => Order::calculateTotal($itemsTotal, $order->is_express, $order->on_site),
+                'total' => $finalTotal,
                 'estimated_done' => now()->addDays($order->is_express ? (int) ceil($maxDays / 2) : $maxDays),
                 'needs_quote' => $needsQuote,
                 'admin_note' => $needsQuote ? Order::QUOTE_NOTE : null,

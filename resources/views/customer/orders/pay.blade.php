@@ -33,8 +33,8 @@
             <p class="text-sm text-muted">Toko memeriksa bukti bayar, lalu konfirmasi dikirim ke email dan WhatsApp.</p>
             <div class="field mt-4">
                 <label class="label" for="proof">Screenshot bukti bayar</label>
-                <input class="input" id="proof" name="payment_proof" type="file" accept="image/*" required @error('payment_proof') aria-invalid="true" @enderror>
-                @error('payment_proof')<span class="error">{{ $message }}</span>@else<span class="help">JPG atau PNG, maksimal {{ config('laundry.proof_max_mb') }} MB.</span>@enderror
+                <input class="input" id="proof" name="payment_proof" type="file" accept="image/jpeg,image/png,image/webp" required @error('payment_proof') aria-invalid="true" @enderror>
+                @error('payment_proof')<span class="error">{{ $message }}</span>@else<span class="help">JPG, PNG, atau WebP, maksimal {{ config('laundry.proof_max_mb') }} MB.</span>@enderror
             </div>
             <p class="mt-4"><button class="btn" type="submit">Kirim bukti bayar</button></p>
         </form>

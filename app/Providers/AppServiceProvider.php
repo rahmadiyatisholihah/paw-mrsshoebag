@@ -2,10 +2,13 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Console\ServeCommand;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -36,6 +39,10 @@ class AppServiceProvider extends ServiceProvider
             }
             @file_put_contents('/tmp/db_ready', '1');
         }
+
+        RateLimiter::for('register', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+        RateLimiter::for('booking', fn (Request $request) => Limit::perMinute(15)->by($request->ip()));
+        RateLimiter::for('upload-proof', fn (Request $request) => Limit::perMinute(15)->by($request->ip()));
 
         Paginator::defaultView('partials.pagination');
 

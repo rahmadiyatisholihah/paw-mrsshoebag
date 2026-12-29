@@ -35,7 +35,7 @@
         <div class="mt-6 grid gap-4 sm:grid-cols-3">
             <div class="field sm:col-span-2">
                 <label class="label" for="itemName">Nama atau merek barang</label>
-                <input class="input" id="itemName" autocomplete="off" placeholder="Contoh: sneakers putih">
+                <input class="input" id="itemName" maxlength="100" autocomplete="off" placeholder="Contoh: sneakers putih">
                 <span class="error" id="itemHelp" aria-live="polite"></span>
             </div>
             <div class="field">
@@ -65,10 +65,26 @@
                 <div class="card">
                     <h3 class="card-title">Kontak untuk konfirmasi</h3>
                     <div class="grid gap-4 sm:grid-cols-2">
-                        <div class="field sm:col-span-2"><label class="label" for="cName">Nama</label><input class="input" id="cName" name="customer_name" autocomplete="name" value="{{ old('customer_name', $user?->name) }}" required></div>
-                        <div class="field"><label class="label" for="cEmail">Email</label><input class="input" id="cEmail" name="email" type="email" autocomplete="email" value="{{ old('email', $user?->email) }}" required></div>
-                        <div class="field"><label class="label" for="cWa">WhatsApp</label><input class="input" id="cWa" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" value="{{ old('whatsapp', $user?->phone) }}" placeholder="081234567890" required></div>
-                        <div class="field sm:col-span-2"><label class="label" for="notes">Catatan</label><textarea class="input" id="notes" name="notes" placeholder="Contoh: ada noda tinta di sisi kiri">{{ old('notes') }}</textarea></div>
+                        <div class="field sm:col-span-2">
+                            <label class="label" for="cName">Nama</label>
+                            <input class="input" id="cName" name="customer_name" maxlength="100" autocomplete="name" value="{{ old('customer_name', $user?->name) }}" required @error('customer_name') aria-invalid="true" @enderror>
+                            @error('customer_name')<span class="error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="field">
+                            <label class="label" for="cEmail">Email</label>
+                            <input class="input" id="cEmail" name="email" type="email" maxlength="150" autocomplete="email" value="{{ old('email', $user?->email) }}" required @error('email') aria-invalid="true" @enderror>
+                            @error('email')<span class="error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="field">
+                            <label class="label" for="cWa">WhatsApp</label>
+                            <input class="input" id="cWa" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" pattern="[0-9+\-\s()]{9,20}" title="Nomor WhatsApp valid, contoh: 081234567890" value="{{ old('whatsapp', $user?->phone) }}" placeholder="081234567890" required @error('whatsapp') aria-invalid="true" @enderror>
+                            @error('whatsapp')<span class="error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="field sm:col-span-2">
+                            <label class="label" for="notes">Catatan</label>
+                            <textarea class="input" id="notes" name="notes" maxlength="500" placeholder="Contoh: ada noda tinta di sisi kiri">{{ old('notes') }}</textarea>
+                            @error('notes')<span class="error">{{ $message }}</span>@enderror
+                        </div>
                     </div>
                     @guest
                         <p class="mt-4 text-sm text-muted">Tidak perlu akun. Link pesanan dikirim ke email dan WhatsApp-mu.</p>
@@ -122,7 +138,8 @@
   let draft = null;
   let step = 1;
   // Hanya m² yang boleh desimal; barang lain dibulatkan. Aturannya sama dengan Service::cleanQty() di server.
-  const cleanQty = (s, q) => { const n = Number(q) || 1; return s.fraction ? Math.round(n * 100) / 100 : Math.max(1, Math.round(n)); };
+  const cleanQty = (s, q) => { const n = Number(q) || 1; const v = s.fraction ? Math.max(0.5, Math.round(n * 100) / 100) : Math.max(1, Math.round(n)); return Math.min(500, v); };
+  const qtyValid = () => $('itemQty').disabled || $('itemQty').checkValidity();
   const lineTotal = (it) => (byId[it.serviceId].price + it.addons.reduce((t, a) => t + byId[a].price, 0)) * cleanQty(byId[it.serviceId], it.qty);
   const isQuote = (it) => byId[it.serviceId].quote || it.addons.some((a) => byId[a].quote);
 
@@ -172,14 +189,14 @@
       const s = byId[it.serviceId];
       const qty = String(it.qty).replace('.', ',') + ' ' + s.unitLabel;
       const extra = it.addons.length ? ', ditambah ' + it.addons.map((a) => esc(byId[a].name)).join(' dan ') : '';
-      return `<li class="flex items-start justify-between gap-4 border-b border-rule py-4"><div class="min-w-0"><p class="font-display text-2xl">${esc(it.itemName)}</p><p class="text-sm text-muted">${esc(s.name)}${extra}, ${qty}</p>`
+      return `<li class="flex items-start justify-between gap-4 border-b border-rule py-4"><div class="min-w-0"><p class="font-display text-2xl">${esc(it.itemName)}</p><p class="text-sm text-muted">${esc(s.name)}${extra}, ${esc(qty)}</p>`
         + `<button type="button" class="btn-text btn-danger text-sm" data-remove="${i}">Hapus</button></div><p class="num font-bold whitespace-nowrap">${rp(lineTotal(it))}</p></li>`;
     }).join('') : '<li class="well text-muted">Belum ada barang. Tambah barang untuk mulai.</li>';
     $('quoteNote').hidden = !cart.some(isQuote);
   }
 
   function total() {
-    const pending = draft && draft.serviceId && step < 4;
+    const pending = draft && draft.serviceId && step < 4 && (step !== 2 || qtyValid());
     const items = cart.reduce((t, it) => t + lineTotal(it), 0) + (pending ? lineTotal(draft) : 0);
     return (($('isExpress').checked ? items * EXPRESS : items) + ($('onSite').checked ? ON_SITE : 0));
   }
@@ -211,8 +228,19 @@
   });
   $('treatments').addEventListener('change', (e) => { draft.serviceId = Number(e.target.value); draft.addons = []; unit(); bar(); });
   $('itemName').addEventListener('input', (e) => { draft.itemName = e.target.value; $('itemName').removeAttribute('aria-invalid'); $('itemHelp').textContent = ''; });
-  $('itemQty').addEventListener('input', (e) => { draft.qty = Number(e.target.value) || 1; bar(); });
-  $('itemQty').addEventListener('change', () => { unit(); bar(); });
+  $('itemQty').addEventListener('input', (e) => {
+    const raw = Number(e.target.value);
+    if (e.target.validity.rangeOverflow) {
+      $('itemHelp').textContent = 'Jumlah maksimal 500.';
+    } else if (e.target.validity.rangeUnderflow) {
+      $('itemHelp').textContent = 'Jumlah minimal ' + e.target.min + '.';
+    } else {
+      $('itemHelp').textContent = '';
+      draft.qty = raw || 1;
+    }
+    bar();
+  });
+  $('itemQty').addEventListener('change', () => { if (qtyValid()) unit(); bar(); });
   $('addons').addEventListener('change', () => { draft.addons = [...document.querySelectorAll('#addons input:checked')].map((x) => Number(x.value)); bar(); });
   ['isExpress', 'onSite'].forEach((id) => $(id).addEventListener('change', bar));
 
