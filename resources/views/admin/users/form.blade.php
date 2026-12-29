@@ -14,7 +14,7 @@
     @foreach ([['name', 'Nama', 'text', 'name', true, 100], ['email', 'Email', 'email', 'email', true, 150], ['phone', 'Nomor WhatsApp', 'tel', 'tel', false, 20]] as [$name, $label, $type, $auto, $required, $max])
         <div class="field">
             <label class="label" for="{{ $name }}">{{ $label }}</label>
-            <input class="input" id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" maxlength="{{ $max }}" autocomplete="{{ $auto }}" value="{{ old($name, $user->$name) }}" @if ($required) required @endif @if ($name === 'phone') pattern="[0-9+\-\s()]{9,20}" title="Nomor WhatsApp valid, contoh: 081234567890" @endif @error($name) aria-invalid="true" @enderror>
+            <input class="input" id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" maxlength="{{ $max }}" autocomplete="{{ $auto }}" value="{{ old($name, $user->$name) }}" @if ($required) required @endif @if ($name === 'phone') pattern="[0-9+\-\s\(\)]{9,20}" title="Nomor WhatsApp valid, contoh: 081234567890" @endif @error($name) aria-invalid="true" @enderror>
             @error($name)<span class="error">{{ $message }}</span>@enderror
         </div>
     @endforeach

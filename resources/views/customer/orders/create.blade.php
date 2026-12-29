@@ -78,7 +78,7 @@
                         </div>
                         <div class="field">
                             <label class="label" for="cWa">WhatsApp</label>
-                            <input class="input" id="cWa" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" pattern="[0-9+\-\s()]{9,20}" title="Nomor WhatsApp valid, contoh: 081234567890" value="{{ old('whatsapp', $user?->phone) }}" placeholder="081234567890" required @error('whatsapp') aria-invalid="true" @enderror>
+                            <input class="input" id="cWa" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" pattern="[0-9+\-\s\(\)]{9,20}" title="Nomor WhatsApp valid, contoh: 081234567890" value="{{ old('whatsapp', $user?->phone) }}" placeholder="081234567890" required @error('whatsapp') aria-invalid="true" @enderror>
                             @error('whatsapp')<span class="error">{{ $message }}</span>@enderror
                         </div>
                         <div class="field sm:col-span-2">

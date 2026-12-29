@@ -72,7 +72,7 @@ class SecurityAuditRegressionTest extends TestCase
         $this->get(route('customer.orders.create'))
             ->assertOk()
             ->assertSee('name="whatsapp"', false)
-            ->assertSee('pattern="[0-9+\-\s()]{9,20}"', false)
+            ->assertSee('pattern="[0-9+\-\s\(\)]{9,20}"', false)
             ->assertSee('maxlength="20"', false);
     }
 
