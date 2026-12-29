@@ -1,8 +1,8 @@
 # Mrs. Shoe & Bag
 
-Aplikasi web booking jasa perawatan sepatu, tas, helm, koper, perlengkapan bayi, dan furnitur untuk UMKM **Mrs. Shoe & Bag** (10 cabang Jabodetabek, cabang default: Gerai Minangkabau, Jakarta Selatan). Pelanggan dapat melakukan booking online, memilih cabang tujuan, dan membayar secara otomatis melalui **Xendit Payment Gateway** (QRIS, Virtual Account, dan e-wallet) atau bayar langsung di toko; staf menangani operasional harian, dan admin mengelola data master serta laporan penjualan.
+Website pelayanan customer yang bergerak di melayani jasa perawatan sepatu, tas, helm, koper, perlengkapan bayi, dan furnitur untuk UMKM **Mrs. Shoe & Bag** (10 cabang Jabodetabek, cabang default: Gerai Minangkabau, Jakarta Selatan). Pelanggan dapat melakukan booking online, memilih cabang tujuan, dan membayar secara otomatis melalui **Xendit Payment Gateway** (QRIS, Virtual Account, dan e-wallet) atau bayar langsung di toko; staf menangani operasional harian, dan admin mengelola data master (data barang inventaris, barang pesanan, dll) serta laporan penjualan.
 
-Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Website**, Program Studi Sistem Informasi, Universitas Telkom.
+Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Website**, Program Studi Sistem Informasi, Universitas Telkom Jakarta.
 
 ## Anggota Kelompok
 
