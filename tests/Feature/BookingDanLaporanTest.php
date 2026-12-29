@@ -209,4 +209,32 @@ class BookingDanLaporanTest extends TestCase
         $this->get(route('admin.reports.index', ['dari' => '2026-12-10', 'sampai' => '2026-12-01']))
             ->assertSessionHasErrors('sampai');
     }
+
+    public function test_data_contoh_seeder_cocok_antara_barang_dan_treatment_serta_tolak_addon_springbed_pada_gordyn(): void
+    {
+        $items = \App\Models\OrderItem::all();
+        $this->assertNotEmpty($items);
+
+        foreach ($items as $item) {
+            $validNames = \Database\Seeders\DatabaseSeeder::sampleItemsForService($item->service_name);
+            $this->assertContains($item->item_name, $validNames, "Barang '{$item->item_name}' tidak cocok dengan treatment '{$item->service_name}'.");
+
+            foreach (($item->addons ?? []) as $addon) {
+                if (str_starts_with((string) ($addon['name'] ?? ''), 'Springbed')) {
+                    $this->assertStringStartsWith('Springbed', $item->service_name);
+                }
+            }
+        }
+
+        // Booking Gordyn dengan addon Springbed Two Side harus ditolak server
+        $gordyn = Service::where('name', 'Gordyn')->firstOrFail();
+        $twoSide = Service::where('name', 'Springbed Two Side')->firstOrFail();
+
+        $this->post(route('customer.orders.store'), [
+            'customer_name' => 'Tamu Gordyn',
+            'email' => 'gordyn@example.com',
+            'whatsapp' => '081234567890',
+            'items' => [['service_id' => $gordyn->id, 'item_name' => 'Gordyn tamu', 'qty' => 2, 'addons' => [$twoSide->id]]],
+        ])->assertSessionHasErrors('items.0.addons');
+    }
 }

@@ -139,7 +139,8 @@ class DatabaseSeeder extends Seeder
 
         mt_srand(2026); // angka acak yang sama setiap kali seeder dijalankan
         $mainServices = Service::where('is_addon', false)->where('price', '>', 0)->whereNull('price_max')->get();
-        $itemNames = ['Nike Air Force 1 putih', 'Converse Chuck 70', 'Ransel Eiger', 'Helm KYT hitam', 'Vans Old Skool', 'Tas kulit cokelat', 'Stroller Joie', 'Sepatu kerja pantofel', 'Koper Samsonite', 'Adidas Samba'];
+        $branches = ['minangkabau', 'minangkabau', 'limo', 'cinere', 'ragunan', 'setiabudi'];
+        $channels = ['QRIS', 'BCA', 'BNI', 'OVO'];
 
         for ($i = 0; $i < 30; $i++) {
             $daysAgo = 29 - $i;
@@ -148,8 +149,8 @@ class DatabaseSeeder extends Seeder
                 $i === 5, $i === 17 => ['dibatalkan', 'belum_bayar'],
                 $daysAgo > 6 => ['selesai', 'lunas'],
                 $daysAgo > 3 => [['diproses', 'siap_diambil'][mt_rand(0, 1)], 'lunas'],
-                $daysAgo > 1 => ['dikonfirmasi', ['lunas', 'menunggu_verifikasi'][mt_rand(0, 1)]],
-                default => ['menunggu_konfirmasi', ['belum_bayar', 'menunggu_verifikasi'][mt_rand(0, 1)]],
+                $daysAgo > 1 => ['dikonfirmasi', $i % 2 === 0 ? 'lunas' : 'belum_bayar'],
+                default => ['menunggu_konfirmasi', 'belum_bayar'],
             };
 
             $customer = $customers[$i % 3];
@@ -162,11 +163,13 @@ class DatabaseSeeder extends Seeder
                 'customer_name' => $guest ? 'Tamu ' . ($i + 1) : $customer->name,
                 'email' => $guest ? 'tamu' . ($i + 1) . '@example.com' : $customer->email,
                 'whatsapp' => $guest ? '62819000000' . str_pad((string) $i, 2, '0', STR_PAD_LEFT) : $customer->phone,
+                'branch' => $branches[$i % count($branches)],
                 'is_express' => $i % 6 === 0,
                 'on_site' => false,
                 'status' => $status,
                 'payment_status' => $payment,
-                'payment_method' => 'qris',
+                'payment_method' => 'xendit',
+                'xendit_payment_channel' => $payment === 'lunas' ? $channels[$i % count($channels)] : null,
                 'paid_at' => $payment === 'lunas' ? $createdAt->copy()->addHour() : null,
                 'estimated_done' => $createdAt->copy()->addDays(3),
             ]);
@@ -178,15 +181,20 @@ class DatabaseSeeder extends Seeder
             foreach (range(1, mt_rand(1, 2)) as $n) {
                 $service = $mainServices[mt_rand(0, $mainServices->count() - 1)];
                 $addons = $i % 5 === 0
-                    ? Service::where('is_addon', true)->where('category_id', $service->category_id)->take(1)->get()
+                    ? Service::where('is_addon', true)
+                        ->where('category_id', $service->category_id)
+                        ->get()
+                        ->filter(fn (Service $a) => ! str_starts_with($a->name, 'Springbed') || str_starts_with($service->name, 'Springbed'))
+                        ->take(1)
                     : collect();
                 $qty = $service->unit === 'pcs' ? 1 : 2;
                 $subtotal = ($service->price + $addons->sum('price')) * $qty;
+                $itemOptions = self::sampleItemsForService($service->name);
 
                 $order->items()->create([
                     'service_id' => $service->id,
                     'service_name' => $service->name,
-                    'item_name' => $itemNames[($i + $n) % count($itemNames)],
+                    'item_name' => $itemOptions[($i + $n) % count($itemOptions)],
                     'qty' => $qty,
                     'unit' => $service->unit,
                     'price' => $service->price,
@@ -199,5 +207,59 @@ class DatabaseSeeder extends Seeder
 
             $order->update(['total' => Order::calculateTotal($itemsTotal, $order->is_express, $order->on_site)]);
         }
+    }
+
+    // Contoh nama barang realistis yang selalu cocok dengan jenis treatment-nya.
+    public static function sampleItemsForService(string $serviceName): array
+    {
+        return match ($serviceName) {
+            'Sepatu Kanvas' => ['Converse Chuck 70 hitam', 'Vans Old Skool hitam', 'Compass Gazelle krem'],
+            'Deep Clean Shoes' => ['Nike Air Force 1', 'Adidas Samba OG', 'New Balance 530 abu-abu'],
+            'White Shoes' => ['Nike Air Force 1 putih', 'Adidas Stan Smith putih', 'Converse putih low'],
+            'Suede' => ['New Balance 574 suede', 'Adidas Gazelle suede', 'Puma Suede hitam'],
+            'Leather Shoes' => ['Sepatu pantofel kulit hitam', 'Loafers kulit cokelat', 'Sepatu kerja kulit Oxford'],
+            'Boots' => ['Dr. Martens 1460 hitam', 'Timberland boots cokelat', 'Chelsea boots kulit'],
+
+            'Bag Fabric' => ['Ransel Eiger hitam', 'Tas selempang Fjallraven', 'Tote bag kain krem'],
+            'Bag Kanvas' => ['Tote bag kanvas putih', 'Ransel kanvas Herschel', 'Tas kerja kanvas navy'],
+            'Bag Leather' => ['Tas kulit cokelat', 'Sling bag kulit Coach', 'Handbag kulit hitam'],
+            'Bag Spa' => ['Tas kulit premium cokelat', 'Shoulder bag leather hitam', 'Tas pesta kulit krem'],
+
+            'Helm Clean' => ['Helm KYT hitam', 'Helm Bogo krem', 'Helm Shoei full face'],
+
+            'Topi' => ['Topi New Era hitam', 'Baseball cap Nike putih', 'Bucket hat kanvas'],
+            'Dompet' => ['Dompet kulit lipat cokelat', 'Dompet panjang hitam'],
+            'Jaket' => ['Jaket kulit cokelat', 'Jaket motor kulit hitam', 'Jaket parka navy'],
+
+            'Koper Cabin Size' => ['Koper Samsonite kabin', 'Koper kabin American Tourister', 'Koper kabin 20 inch hitam'],
+            'Koper Baggage Size M' => ['Koper bagasi 24 inch navy', 'Koper Samsonite medium', 'Koper Lojel medium abu-abu'],
+            'Koper Baggage Size L' => ['Koper bagasi 28 inch hitam', 'Koper Samsonite large', 'Koper traveling besar silver'],
+
+            'Stroller Small / Travel Size' => ['Stroller travel Joie', 'Stroller lipat GB Pockit', 'Stroller cabin Babyzen Yoyo'],
+            'Stroller Medium' => ['Stroller Joie Chrome', 'Stroller Cocolatte abu-abu', 'Stroller Pliko navy'],
+            'Stroller Premium' => ['Stroller Bugaboo Bee', 'Stroller Stokke hitam'],
+            'Stroller Double' => ['Stroller kembar Joie', 'Stroller double Cocolatte'],
+            'Car Seat / Bouncer' => ['Car Seat Joie abu-abu', 'Baby bouncer Nuna krem', 'Car Seat Chicco hitam'],
+            'High Chair' => ['High Chair IKEA putih', 'Kursi makan bayi Joie', 'High Chair Peg Perego'],
+            'Baby Box' => ['Baby Box kayu putih', 'Box bayi lipat Nuna'],
+            'Travel Cot' => ['Travel Cot Joie abu-abu', 'Box bayi lipat travel'],
+            'Hip Seat' => ['Gendongan hip seat Ergobaby', 'Hip seat Dialogue navy'],
+            'Bedding / Bumper Set' => ['Bumper set kasur bayi', 'Set sprei dan bantal bayi'],
+            'Alas Stroller' => ['Alas stroller katun motif', 'Seat pad stroller abu-abu'],
+            'Diapers Bag' => ['Tas popok Anello navy', 'Diaper bag ransel abu-abu'],
+            'Dolls / Nursing Pillow' => ['Bantal menyusui motif bintang', 'Boneka beruang besar'],
+
+            'Springbed Single (One Side)' => ['Springbed single kamar anak', 'Kasur single 100x200'],
+            'Springbed Queen (One Side)' => ['Springbed Queen kamar tamu', 'Kasur Queen 160x200'],
+            'Springbed King (One Side)' => ['Springbed King kamar utama', 'Kasur King 180x200'],
+            'Sofa / Dining Chair - General Material' => ['Sofa kain ruang tamu', 'Kursi makan fabric abu-abu'],
+            'Sofa / Dining Chair - Leather' => ['Sofa kulit ruang keluarga', 'Kursi kerja kulit hitam'],
+            'Carpet Regular' => ['Karpet ruang tamu abu-abu', 'Karpet kamar tidur krem'],
+            'Carpet Premium' => ['Karpet bulu premium ruang tamu', 'Karpet wol motif klasik'],
+            'Gordyn' => ['Gordyn blackout ruang tamu', 'Gordyn kamar utama krem'],
+            'Vitrase' => ['Vitrase putih jendela tamu', 'Vitrase kamar utama tipis'],
+
+            default => [$serviceName],
+        };
     }
 }

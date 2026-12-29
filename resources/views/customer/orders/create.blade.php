@@ -300,9 +300,12 @@
   }
 
   function renderAddons() {
-    $('addonFor').textContent = 'Untuk ' + (draft.itemName || draft.cat.label) + ', ' + byId[draft.serviceId].name + '. Boleh dilewati.';
-    $('addons').innerHTML = draft.cat.addons.length
-      ? draft.cat.addons.map((a) => option('checkbox', '_addon', a, draft.addons.includes(a.id), '+ ')).join('')
+    const svc = byId[draft.serviceId];
+    const allowedAddons = draft.cat.addons.filter((a) => !a.name.startsWith('Springbed') || svc.name.startsWith('Springbed'));
+    draft.addons = draft.addons.filter((id) => allowedAddons.some((a) => a.id === id));
+    $('addonFor').textContent = 'Untuk ' + (draft.itemName || draft.cat.label) + ', ' + svc.name + '. Boleh dilewati.';
+    $('addons').innerHTML = allowedAddons.length
+      ? allowedAddons.map((a) => option('checkbox', '_addon', a, draft.addons.includes(a.id), '+ ')).join('')
       : '<p class="well text-muted">Tidak ada treatment tambahan untuk barang ini. Lanjut ke ringkasan.</p>';
   }
 

@@ -91,7 +91,7 @@ class BookingService
                 'is_express' => (bool) ($data['is_express'] ?? false),
                 'on_site' => (bool) ($data['on_site'] ?? false),
                 'status' => 'menunggu_konfirmasi',
-                'payment_method' => 'qris',
+                'payment_method' => 'xendit',
             ]);
 
             $itemsTotal = 0;
@@ -107,13 +107,15 @@ class BookingService
                     $allowsOnSite = true;
                 }
 
-                // Treatment tambahan hanya yang memang milik kategori barang ini.
+                // Treatment tambahan hanya yang memang milik kategori barang ini (dan Springbed Two Side khusus Springbed).
                 $requestedAddonIds = array_values(array_unique(array_map('intval', $row['addons'] ?? [])));
                 $addons = Service::active()
                     ->where('is_addon', true)
                     ->where('category_id', $service->category_id)
                     ->whereIn('id', $requestedAddonIds)
-                    ->get();
+                    ->get()
+                    ->filter(fn (Service $a) => ! str_starts_with($a->name, 'Springbed') || str_starts_with($service->name, 'Springbed'))
+                    ->values();
 
                 if ($addons->count() !== count($requestedAddonIds)) {
                     throw ValidationException::withMessages([

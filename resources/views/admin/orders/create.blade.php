@@ -162,8 +162,9 @@
     qty.step = s && s.fraction ? 'any' : '1';
     if (s) qty.value = cleanQty(s, qty.value);
     row.querySelector('[data-unit]').textContent = s && s.unit !== 'pcs' ? '(' + s.unitLabel + ')' : '';
-    row.querySelector('[data-addons]').innerHTML = s && s.cat.addons.length
-      ? '<span class="label">Treatment tambahan</span>' + s.cat.addons.map((a) => `<label class="check"><input type="checkbox" name="items[${row.dataset.index}][addons][]" value="${a.id}" ${checked.includes(a.id) ? 'checked' : ''}><span>${esc(a.name)}, + ${esc(a.priceLabel)}</span></label>`).join('')
+    const allowedAddons = s ? s.cat.addons.filter((a) => !a.name.startsWith('Springbed') || s.name.startsWith('Springbed')) : [];
+    row.querySelector('[data-addons]').innerHTML = allowedAddons.length
+      ? '<span class="label">Treatment tambahan</span>' + allowedAddons.map((a) => `<label class="check"><input type="checkbox" name="items[${row.dataset.index}][addons][]" value="${a.id}" ${checked.includes(a.id) ? 'checked' : ''}><span>${esc(a.name)}, + ${esc(a.priceLabel)}</span></label>`).join('')
       : '';
     refresh();
   }
