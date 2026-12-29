@@ -1,6 +1,6 @@
 # Mrs. Shoe & Bag
 
-Aplikasi web booking jasa perawatan sepatu, tas, helm, koper, perlengkapan bayi, dan furnitur untuk UMKM **Mrs. Shoe & Bag** (Limo, Depok). Pelanggan bisa melakukan booking dan pembayaran via QRIS, staf menangani pesanan harian, dan admin mengelola data master serta laporan penjualan.
+Aplikasi web booking jasa perawatan sepatu, tas, helm, koper, perlengkapan bayi, dan furnitur untuk UMKM **Mrs. Shoe & Bag** (10 cabang Jabodetabek, cabang default: Gerai Minangkabau, Jakarta Selatan). Pelanggan dapat melakukan booking online, memilih cabang tujuan, dan membayar secara otomatis melalui **Xendit Payment Gateway** (QRIS, Virtual Account, dan e-wallet) atau bayar langsung di toko; staf menangani operasional harian, dan admin mengelola data master serta laporan penjualan.
 
 Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Website**, Program Studi Sistem Informasi, Universitas Telkom.
 
@@ -18,39 +18,41 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 
 | Komponen | Keterangan |
 |---|---|
-| Framework | Laravel 13 (PHP 8.3+, disarankan 8.4) |
-| Database | MySQL (Laragon) |
-| Frontend | Blade + Tailwind CSS v4 (Vite) |
-| Data awal | Migration + seeder (akun demo, 7 kategori, 45 layanan, 7 bahan beserta takaran contoh, 30 pesanan contoh) |
+| Framework | Laravel 13 (PHP 8.3+, produksi PHP 8.5) |
+| Database | MySQL (Laragon lokal) & TiDB Cloud Serverless MySQL (produksi) |
+| Payment Gateway | Xendit Invoice API v2 + Webhook otomatis (`POST /webhooks/xendit`) |
+| Deployment | Vercel (`vercel-php@0.9.0`, region `sin1`) |
+| Frontend | Blade + Tailwind CSS v4 (tipografi **Poppins** & **Plus Jakarta Sans**) |
+| Data awal | Migration + seeder (akun demo lokal, 7 kategori, 45 layanan, 7 bahan beserta takaran contoh, 30 pesanan contoh) |
 | Export PDF | `barryvdh/laravel-dompdf` (opsional, otomatis fallback ke halaman siap cetak) |
-| Pengujian | PHPUnit, 47 tes fitur (`php artisan test`) |
+| Pengujian | PHPUnit, **61 tes fitur (572 assertions)** (`php artisan test`) |
 
 ## Fitur Utama
 
 | No | Fitur | Lokasi Kode |
 |---|---|---|
-| 1 | Login dan manajemen sesi | `AuthController`, halaman `/login` |
-| 2 | Hak akses berbasis peran (Admin, Staf, Customer) | `EnsureRole`, `routes/web.php`, `resources/views/layouts/panel.blade.php` |
+| 1 | Login, registrasi, manajemen sesi & proteksi profil | `AuthController`, `Customer/ProfileController`, halaman `/login`, `/register`, `/customer/profile` |
+| 2 | Hak akses berbasis peran (Admin, Staf, Customer) | `EnsureRole`, `EnsureCustomer`, `routes/web.php`, `resources/views/layouts/panel.blade.php` |
 | 3 | CRUD 4 data master (Kategori, Layanan, Akun, Bahan) | `Admin/CategoryController`, `ServiceController`, `UserController`, `MaterialController` |
-| 4 | Alur transaksi dan pelacakan status pesanan & pembayaran | Booking online atau input staf di toko (`Admin/OrderController::store`) -> menunggu konfirmasi -> dikonfirmasi -> diproses -> siap diambil -> selesai |
-| 5 | Perhitungan biaya otomatis | `(harga + treatment tambahan) x jumlah`, Express 2x, on-site +Rp100.000 (`Order::calculateTotal`). Layanan berharga rentang / "Tanya admin" baru bisa dibayar setelah admin menandai harganya final. Stok bahan terpotong otomatis (`takaran x jumlah barang`) saat pesanan mulai dikerjakan (`StockService`) |
-| 6 | Laporan penjualan & stok bahan, export CSV / PDF | `Admin/ReportController` |
+| 4 | Alur transaksi, pemilihan 10 cabang, pembayaran otomatis Xendit & pelacakan status | Booking bertahap (dengan simpan draf & tombol kembali antar-langkah) atau input staf (`Admin/OrderController::store`), pembayaran online via **Xendit** (`XenditService`, `XenditWebhookController`) yang otomatis sinkron ke `Lunas` (zona waktu WIB) atau opsi bayar di toko |
+| 5 | Perhitungan biaya & stok otomatis | `(harga + treatment tambahan) x jumlah`, kecepatan **Reguler** atau **Express** (2x harga), **Home Service** (+Rp100.000 khusus kategori Furnitur & rumah), serta addon `Springbed Two Side` khusus Springbed (`BookingService`, `Order::calculateTotal`). Layanan harga rentang / "Tanya admin" menunggu harga final sebelum dibayar. Stok bahan terpotong otomatis saat pesanan mulai dikerjakan (`StockService`) |
+| 6 | Laporan penjualan & stok bahan, export CSV / PDF | `Admin/ReportController` (termasuk perlindungan CSV formula injection) |
 | 7 | Pencarian, filter, dan pengurutan data | Pesanan, stok bahan, layanan, kategori, akun, customer, dan riwayat pesanan customer |
-| 8 | Validasi input dan pesan error berbahasa Indonesia | Semua form autentikasi, booking, dan panel admin, pesan bawaan di `lang/id/` |
-| 9 | Dashboard ringkas sesuai peran | Dashboard admin (dengan pendapatan), dashboard staf, dan dashboard customer |
-| 10 | Tampilan responsif (ponsel dan desktop) | Tailwind CSS v4 dengan font lokal di `public/fonts` |
+| 8 | Validasi input, pesan error bahasa Indonesia & pengerasan keamanan | Validasi WhatsApp, kebijakan password 8–72 karakter, verifikasi `current_password` saat ganti email/password profil, rate limiting, `SecurityHeaders` (CSP, HSTS, `X-Frame-Options`, `no-store`), dan perlindungan form basi di panel toko |
+| 9 | Dashboard ringkas sesuai peran | Dashboard admin (dengan pendapatan 30 hari & grafik 7 hari), dashboard staf operasional, dan dashboard customer |
+| 10 | Tampilan responsif (smartphone, tablet, desktop) | Tailwind CSS v4 dengan skala tipografi responsif **Poppins** & **Plus Jakarta Sans** |
 
-## Akun Demo
+## Akun Demo (Khusus Instalasi Lokal)
 
-Akun berikut otomatis dibuat saat menjalankan seeder:
+> **Catatan Keamanan:** Akun di bawah ini hanya dibuat otomatis oleh `DatabaseSeeder` untuk pengembangan dan pengujian lokal. Untuk deployment online/produksi, **wajib ganti password Admin dan Staf** melalui menu **Akun** agar tidak dapat diakses publik.
 
-| Peran | Email | Password | Hak Akses |
+| Peran | Email | Password (Lokal) | Hak Akses |
 |---|---|---|---|
 | Admin | `admin@mrsshoebag.com` | `admin123` | Semua menu: dashboard & pendapatan, pesanan, stok & data bahan, laporan & export, layanan, kategori, customer, akun admin & staf |
-| Staf | `staf@mrsshoebag.com` | `staf123` | Dashboard operasional (tanpa angka pendapatan), input & kelola pesanan, catat stok bahan |
-| Customer | `budi@example.com` | `password` | Booking, riwayat pesanan saya, dan profil |
+| Staf | `staf@mrsshoebag.com` | `staf123` | Dashboard operasional (tanpa angka pendapatan), input & kelola pesanan, tandai lunas kasir, catat stok bahan |
+| Customer | `budi@example.com` | `password` | Booking, pembayaran Xendit, riwayat pesanan saya, dan profil |
 
-Akun customer tambahan dari seeder: `sari@example.com` dan `dimas@example.com` (password: `password`). Tamu juga dapat booking tanpa akun melalui tautan pesanan bertoken rahasia.
+Akun customer tambahan dari seeder: `sari@example.com` dan `dimas@example.com` (password lokal: `password`). Tamu juga dapat booking tanpa akun melalui tautan pesanan bertoken acak 40 karakter.
 
 Hak akses diatur di `routes/web.php` menggunakan middleware `role:admin,staf` dan `role:admin` (lihat `app/Http/Middleware/EnsureRole.php`).
 
@@ -58,7 +60,7 @@ Hak akses diatur di `routes/web.php` menggunakan middleware `role:admin,staf` da
 
 ### Prasyarat
 
-- Laragon dengan **PHP 8.3+** (disarankan 8.4) dan **MySQL** aktif
+- Laragon dengan **PHP 8.3+** (disarankan 8.4/8.5, ekstensi `zip` dan `pdo_mysql` aktif) dan **MySQL** aktif
 - **Composer**
 - **Node.js & npm** (opsional, hanya dibutuhkan jika ingin build ulang Tailwind CSS)
 
@@ -77,12 +79,6 @@ cd paw-mrsshoebag
 composer install
 ```
 
-Opsional, pasang paket PDF agar tombol Export PDF langsung mengunduh file `.pdf`:
-
-```bash
-composer require barryvdh/laravel-dompdf
-```
-
 3. Salin file konfigurasi dan buat application key:
 
 ```bash
@@ -90,22 +86,23 @@ copy .env.example .env
 php artisan key:generate
 ```
 
-4. Buat database `mrsshoebag` di MySQL (lewat HeidiSQL/phpMyAdmin atau CLI Laragon), lalu jalankan migrasi, seeder, dan symlink storage:
+4. Buat database `mrsshoebag` di MySQL (lewat HeidiSQL/phpMyAdmin atau CLI Laragon), lalu jalankan migrasi dan seeder:
 
 ```bash
 mysql -u root -e "CREATE DATABASE IF NOT EXISTS mrsshoebag;"
 php artisan migrate:fresh --seed
-php artisan storage:link
 ```
 
-5. Opsional, build ulang aset Tailwind CSS:
+5. *(Opsional)* Isi `XENDIT_SECRET_KEY` dan `XENDIT_WEBHOOK_TOKEN` (mode Sandbox/Test Mode) di `.env` jika ingin mencoba pembayaran online Xendit secara lokal. Tanpa kunci Xendit, booking tetap berjalan dengan opsi **Bayar nanti di toko**.
+
+6. *(Opsional)* Build ulang aset Tailwind CSS:
 
 ```bash
 npm install
 npm run build
 ```
 
-6. Jalankan server lokal:
+7. Jalankan server lokal:
 
 ```bash
 php artisan serve
@@ -115,30 +112,30 @@ Buka aplikasi di browser: http://127.0.0.1:8000
 
 ### Catatan Pengembangan
 
-- Jika `npm run build` belum dijalankan, aplikasi tetap tampil normal karena memakai CSS cadangan di `public/css/app.css`.
-- Saat mengedit class Tailwind di file Blade, jalankan `npm run dev` di terminal kedua agar CSS ikut terkompilasi otomatis.
+- Jika `npm run build` belum dijalankan, aplikasi tetap tampil normal karena memakai CSS siap pakai di `public/css/app.css`.
 - Jika `barryvdh/laravel-dompdf` tidak terpasang, tombol Export PDF tetap berfungsi dengan membuka versi siap cetak (`Ctrl+P` lalu simpan sebagai PDF).
-- Bukti bayar maksimal 10 MB (`proof_max_mb` di `config/laundry.php`). Batas upload PHP diatur di `config/php/upload.ini` dan otomatis dipakai oleh `php artisan serve`, jadi `php.ini` tidak perlu diubah.
-- Hasil uji black box ada di `docs/Hasil-Uji-Black-Box.pdf`.
-- Semua font disimpan secara lokal di `public/fonts`, jadi aplikasi tetap bisa didemokan tanpa koneksi internet.
+- Hasil uji black box terbaru ada di `docs/Hasil-Uji-Black-Box.pdf`.
 
 ## Pengujian
 
-Jalankan seluruh 47 tes fitur menggunakan PHPUnit (memakai SQLite in-memory sesuai `phpunit.xml`):
+Jalankan seluruh **61 tes fitur (572 assertions)** menggunakan PHPUnit (memakai SQLite in-memory sesuai `phpunit.xml`):
 
 ```bash
 php artisan test
 ```
 
-## Pengaturan Toko (`.env`)
+## Pengaturan Aplikasi (`.env`)
 
 | Variabel | Fungsi |
 |---|---|
+| `XENDIT_SECRET_KEY` | Secret API Key Xendit (Test Mode / Live Mode) untuk membuat & memverifikasi invoice pembayaran |
+| `XENDIT_WEBHOOK_TOKEN` | Webhook Verification Token Xendit untuk validasi header `x-callback-token` pada `POST /webhooks/xendit` |
+| `DEFAULT_BRANCH` | Kode cabang default booking (bawaan: `minangkabau`) |
 | `ADMIN_WHATSAPP` | Nomor WhatsApp toko dengan format `62xxx` |
 | `OPENING_HOURS` | Jam buka toko, misalnya `Setiap hari, 10.00 sampai 21.00` |
-| `QRIS_IMAGE` | Path gambar QRIS toko (bawaan: `images/qris.png` di dalam `public/`) |
 | `MAIL_*` | Konfigurasi email konfirmasi pesanan (bawaan: `log`, tersimpan di `storage/logs/laravel.log`) |
 | `FONNTE_TOKEN` | Opsional, token Fonnte untuk mengirim notifikasi WhatsApp otomatis |
+| `GOOGLE_PLACES_API_KEY` | Opsional, kunci Google Places API (New) untuk menampilkan ulasan Google Maps di beranda |
 
 ## Struktur Folder Penting
 
@@ -146,19 +143,21 @@ php artisan test
 app/
 ├── Http/
 │   ├── Controllers/
-│   │   ├── Admin/        # Panel toko (dashboard, pesanan, stok bahan, laporan, layanan, kategori, customer, akun)
-│   │   └── Customer/     # Booking, pembayaran QRIS, dashboard & profil customer
-│   └── Middleware/       # EnsureRole & EnsureCustomer
-├── Models/               # User, Category, Service, Order, OrderItem, Material, StockMovement
-└── Services/             # BookingService, StockService, GoogleReviews, WhatsAppService, OrderNotifier
+│   │   ├── Admin/                # Panel toko (dashboard, pesanan, stok bahan, laporan, layanan, kategori, customer, akun)
+│   │   ├── Customer/             # Booking bertahap, pembayaran Xendit, dashboard & profil customer
+│   │   ├── AuthController.php    # Login, register, logout, rate limiting
+│   │   └── XenditWebhookController.php  # Endpoint webhook otomatis Xendit (verifikasi token, nominal, idempotensi)
+│   └── Middleware/               # EnsureRole, EnsureCustomer, SecurityHeaders
+├── Models/                       # User, Category, Service, Order, OrderItem, Material, StockMovement
+└── Services/                     # BookingService, XenditService, StockService, GoogleReviews, WhatsAppService, OrderNotifier
 database/
-├── migrations/           # Skema users (+role, phone), categories, services, orders, order_items,
-│                         # materials, material_service (takaran), stock_movements
-└── seeders/              # DatabaseSeeder (akun demo, pricelist, pesanan contoh), MaterialSeeder (stok & takaran contoh)
+├── migrations/                   # Skema users, categories, services, orders (+branch, +xendit), order_items,
+│                                 # materials, material_service, stock_movements
+└── seeders/                      # DatabaseSeeder (akun demo, pricelist 45 layanan, 30 pesanan contoh), MaterialSeeder
 resources/
-├── css/app.css           # Tailwind CSS v4 & token warna brand
-└── views/                # Blade (layouts, partials, admin, customer, auth, emails)
+├── css/app.css                   # Tailwind CSS v4, skala responsif Poppins & Plus Jakarta Sans, token warna brand
+└── views/                        # Blade (layouts, partials, admin, customer, auth, emails)
 tests/
-└── Feature/              # HakAksesTest, DataMasterTest, BookingDanLaporanTest, AturanBookingDanLoginTest,
-                          # InputPesananStafTest, StokBahanTest
+└── Feature/                      # HakAksesTest, DataMasterTest, BookingDanLaporanTest, AturanBookingDanLoginTest,
+                                  # InputPesananStafTest, StokBahanTest, SecurityAuditRegressionTest (61 tes)
 ```
