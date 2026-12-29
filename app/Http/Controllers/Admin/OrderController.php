@@ -97,6 +97,7 @@ class OrderController extends Controller
         $data = $request->validate([
             'status' => 'required|in:' . implode(',', array_keys(Order::STATUSES)),
             'payment_status' => 'required|in:' . implode(',', array_keys(Order::PAYMENT_STATUSES)),
+            'expected_payment_status' => 'nullable|in:' . implode(',', array_keys(Order::PAYMENT_STATUSES)),
             'estimated_done' => 'nullable|date',
             'total' => 'required|integer|min:0|max:1000000000', // total final bisa diubah (untuk harga rentang)
             'admin_note' => 'nullable|string|max:500',
@@ -107,47 +108,83 @@ class OrderController extends Controller
             'estimated_done.date' => 'Tanggal perkiraan selesai tidak valid.',
         ]);
 
-        $statusBefore = $order->status;
-        $paymentBefore = $order->payment_status;
-        $statusChanged = $order->status !== $data['status'];
-        $isPaid = $data['payment_status'] === 'lunas';
-        // Lunas tanpa tanggal: misal customer bayar QRIS langsung di toko. Batal lunas: tanggalnya ikut dihapus.
-        $data['paid_at'] = $isPaid ? ($order->paid_at ?? now()) : null;
+        $expectedPayment = $data['expected_payment_status'] ?? null;
+        unset($data['expected_payment_status']);
 
-        // Harga rentang / "tanya admin" menjadi final: customer baru boleh membayar.
-        $priceFinalized = $order->needs_quote && ($isPaid || $request->boolean('price_final'));
-        if ($priceFinalized) {
-            if ($data['total'] < 1) {
-                throw ValidationException::withMessages(['total' => 'Isi total final lebih dari 0 sebelum harganya ditandai final.']);
-            }
-            $data['needs_quote'] = false;
-            if (($data['admin_note'] ?? null) === Order::QUOTE_NOTE) {
-                $data['admin_note'] = null;
-            }
-        }
+        // Kunci baris pesanan agar perubahan status tidak menimpa pembayaran Lunas yang baru masuk dari Xendit.
+        $outcome = DB::transaction(function () use ($request, $order, $data, $expectedPayment) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-        // Status "Sedang Dicuci" memotong stok bahan. Kalau stoknya kurang, status pesanan juga tidak jadi berubah.
-        DB::transaction(function () use ($order, $data) {
-            StockService::syncWithStatus($order, $data['status']);
-            $order->update($data);
+            $statusBefore = $locked->status;
+            $paymentBefore = $locked->payment_status;
+            $stalePaidPreserved = false;
+
+            if (
+                $expectedPayment !== null
+                && $expectedPayment !== 'lunas'
+                && $locked->payment_status === 'lunas'
+                && $data['payment_status'] !== 'lunas'
+            ) {
+                $data['payment_status'] = 'lunas';
+                $stalePaidPreserved = true;
+            }
+
+            $statusChanged = $locked->status !== $data['status'];
+            $isPaid = $data['payment_status'] === 'lunas';
+            // Lunas tanpa tanggal: misal customer bayar langsung di toko. Batal lunas: tanggalnya ikut dihapus.
+            $data['paid_at'] = $isPaid ? ($locked->paid_at ?? now()) : null;
+
+            // Harga rentang / "tanya admin" menjadi final: customer baru boleh membayar.
+            $priceFinalized = $locked->needs_quote && ($isPaid || $request->boolean('price_final'));
+            if ($priceFinalized) {
+                if ($data['total'] < 1) {
+                    throw ValidationException::withMessages(['total' => 'Isi total final lebih dari 0 sebelum harganya ditandai final.']);
+                }
+                $data['needs_quote'] = false;
+                if (($data['admin_note'] ?? null) === Order::QUOTE_NOTE) {
+                    $data['admin_note'] = null;
+                }
+            }
+
+            // Status "Sedang Dicuci" memotong stok bahan. Kalau stoknya kurang, status pesanan juga tidak jadi berubah.
+            StockService::syncWithStatus($locked, $data['status']);
+            $locked->update($data);
+
+            return [
+                'status_before' => $statusBefore,
+                'payment_before' => $paymentBefore,
+                'status_after' => $data['status'],
+                'payment_after' => $data['payment_status'],
+                'status_changed' => $statusChanged,
+                'price_finalized' => $priceFinalized,
+                'stale_paid_preserved' => $stalePaidPreserved,
+            ];
         });
+
+        $order->refresh();
 
         Log::info('audit.order_updated', [
             'actor_id' => $request->user()->id,
             'order_id' => $order->id,
             'order_code' => $order->code,
-            'status_before' => $statusBefore,
-            'status_after' => $data['status'],
-            'payment_before' => $paymentBefore,
-            'payment_after' => $data['payment_status'],
+            'status_before' => $outcome['status_before'],
+            'status_after' => $outcome['status_after'],
+            'payment_before' => $outcome['payment_before'],
+            'payment_after' => $outcome['payment_after'],
+            'stale_paid_preserved' => $outcome['stale_paid_preserved'],
             'ip' => $request->ip(),
         ]);
 
-        if (($statusChanged || $priceFinalized) && $request->boolean('notify')) {
-            return $this->sendNotification($order, $statusChanged ? 'Status pesanan: ' . $order->statusLabel() : 'Harga final pesananmu sudah ada');
+        if (($outcome['status_changed'] || $outcome['price_finalized']) && $request->boolean('notify')) {
+            return $this->sendNotification($order, $outcome['status_changed'] ? 'Status pesanan: ' . $order->statusLabel() : 'Harga final pesananmu sudah ada');
         }
 
-        return back()->with('success', 'Pesanan ' . $order->code . ' berhasil diperbarui.');
+        $message = 'Pesanan ' . $order->code . ' berhasil diperbarui.';
+        if ($outcome['stale_paid_preserved']) {
+            $message .= ' Status pembayaran Lunas tetap dipertahankan karena pembayaran baru masuk sebelum form disimpan.';
+        }
+
+        return back()->with('success', $message);
     }
 
     // Tombol cepat "Konfirmasi Pesanan".

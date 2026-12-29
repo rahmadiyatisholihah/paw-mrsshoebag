@@ -28,6 +28,7 @@ $defaults = [
     'VIEW_COMPILED_PATH' => '/tmp/views',
     'LOG_CHANNEL' => 'stderr',
     'SESSION_DRIVER' => 'database',
+    'SESSION_SECURE_COOKIE' => 'true',
     'CACHE_STORE' => 'database',
     'QUEUE_CONNECTION' => 'sync',
     'PROOF_MAX_MB' => '4',

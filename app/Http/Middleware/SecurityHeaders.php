@@ -17,6 +17,10 @@ class SecurityHeaders
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 
+        if (app()->environment('production') || $request->isSecure()) {
+            $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
+
         // Halaman pesanan memakai token query (?t=...), jadi jangan kirim Referer ke situs lain.
         $isOrderTokenRoute = $request->is('customer/orders/*');
         $response->headers->set(

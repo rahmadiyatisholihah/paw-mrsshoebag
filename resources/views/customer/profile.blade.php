@@ -14,6 +14,11 @@
             @error($name)<span class="error">{{ $message }}</span>@enderror
         </div>
     @endforeach
+    <div class="field">
+        <label class="label" for="current_password">Password saat ini</label>
+        <input class="input" id="current_password" name="current_password" type="password" maxlength="255" autocomplete="current-password" @error('current_password') aria-invalid="true" @enderror>
+        @error('current_password')<span class="error">{{ $message }}</span>@else<span class="help">Wajib diisi jika kamu mengganti email atau password baru.</span>@enderror
+    </div>
     <div class="grid gap-4 sm:grid-cols-2">
         <div class="field">
             <label class="label" for="password">Password baru</label>

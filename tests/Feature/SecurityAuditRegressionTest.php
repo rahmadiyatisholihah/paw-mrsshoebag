@@ -428,14 +428,38 @@ class SecurityAuditRegressionTest extends TestCase
         $afterLogin = session()->getId();
         $this->assertNotSame($beforeLogin, $afterLogin);
 
-        // Ubah password meregenerasi session ID
+        // Ubah nama/HP saja tetap bisa tanpa isi password lama
+        $this->put(route('customer.profile.update'), [
+            'name' => 'Budi Santoso Baru',
+            'email' => 'budi@example.com',
+            'phone' => '081111111111',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        // Ubah password atau email tanpa password lama / password salah ditolak
         $this->put(route('customer.profile.update'), [
             'name' => 'Budi Santoso',
             'email' => 'budi@example.com',
             'phone' => '081111111111',
             'password' => 'passwordbaru123',
             'password_confirmation' => 'passwordbaru123',
-        ])->assertRedirect();
+        ])->assertSessionHasErrors('current_password');
+
+        $this->put(route('customer.profile.update'), [
+            'name' => 'Budi Santoso',
+            'email' => 'ganti@example.com',
+            'phone' => '081111111111',
+            'current_password' => 'password-salah',
+        ])->assertSessionHasErrors('current_password');
+
+        // Ubah password dengan current_password benar berhasil dan meregenerasi session ID
+        $this->put(route('customer.profile.update'), [
+            'name' => 'Budi Santoso',
+            'email' => 'budi@example.com',
+            'phone' => '081111111111',
+            'current_password' => 'password',
+            'password' => 'passwordbaru123',
+            'password_confirmation' => 'passwordbaru123',
+        ])->assertSessionHasNoErrors()->assertRedirect();
         $this->assertNotSame($afterLogin, session()->getId());
     }
 
@@ -454,6 +478,76 @@ class SecurityAuditRegressionTest extends TestCase
 
         // Parameter kategori tidak dikenal tidak menimbulkan error 500
         $this->get(route('customer.orders.create', ['kategori' => '../../etc/passwd']))->assertOk();
+
+        // Header HSTS aktif saat diakses melalui HTTPS
+        $this->get('https://localhost/')
+            ->assertOk()
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    // Hardening lanjutan: anti-overwrite status Lunas, proteksi host redirect Xendit, & cooldown anti-spam sync
+    public function test_hardening_stale_form_admin_redirect_xendit_dan_cooldown_sync(): void
+    {
+        // 1. Form staf basi (expected_payment_status=belum_bayar) tidak boleh menimpa status Lunas yang baru masuk
+        $order = Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->firstOrFail();
+        $paidAt = now()->subMinute();
+        $order->update([
+            'payment_status' => 'lunas',
+            'payment_method' => 'xendit',
+            'xendit_payment_channel' => 'QRIS',
+            'paid_at' => $paidAt,
+        ]);
+
+        $this->actingAs(User::where('role', 'staf')->firstOrFail())
+            ->put(route('admin.orders.update', $order), [
+                'status' => 'dikonfirmasi',
+                'payment_status' => 'belum_bayar',
+                'expected_payment_status' => 'belum_bayar',
+                'total' => $order->total,
+            ])->assertRedirect();
+
+        $order->refresh();
+        $this->assertSame('dikonfirmasi', $order->status);
+        $this->assertSame('lunas', $order->payment_status);
+        $this->assertNotNull($order->paid_at);
+
+        // 2. Validasi domain redirect resmi Xendit (cegah open redirect ke domain asing)
+        $this->assertTrue(\App\Services\XenditService::isAllowedRedirectUrl('https://checkout-staging.xendit.co/web/abc'));
+        $this->assertTrue(\App\Services\XenditService::isAllowedRedirectUrl('https://checkout.xendit.co/web/abc'));
+        $this->assertFalse(\App\Services\XenditService::isAllowedRedirectUrl('http://checkout.xendit.co/web/abc'));
+        $this->assertFalse(\App\Services\XenditService::isAllowedRedirectUrl('https://xendit.co.evil.com/web/abc'));
+        $this->assertFalse(\App\Services\XenditService::isAllowedRedirectUrl('https://evil.com/phish'));
+
+        auth()->logout();
+        config([
+            'services.xendit.secret_key' => 'xnd_development_guard_key',
+            'services.xendit.base_url' => 'https://api.xendit.co',
+        ]);
+
+        $unpaid = Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->firstOrFail();
+        Http::fake([
+            'https://api.xendit.co/v2/invoices' => Http::response([
+                'id' => 'inv_evil_url',
+                'invoice_url' => 'https://evil.example/fake-checkout',
+            ], 200),
+            'https://api.xendit.co/v2/invoices/inv_cooldown_test' => Http::response([
+                'id' => 'inv_cooldown_test',
+                'status' => 'PENDING',
+                'amount' => $unpaid->total,
+            ], 200),
+        ]);
+
+        $this->post($unpaid->link('pay-xendit'))
+            ->assertRedirect($unpaid->link('pay'))
+            ->assertSessionHas('error');
+
+        // 3. Refresh halaman pesanan berulang tidak membanjiri API Xendit berkat cooldown 15 detik
+        $unpaid->update(['xendit_invoice_id' => 'inv_cooldown_test']);
+        $this->get($unpaid->link('show'))->assertOk();
+        $this->get($unpaid->link('show'))->assertOk();
+        $this->get($unpaid->link('show'))->assertOk();
+
+        Http::assertSentCount(2); // 1x POST create (ditolak URL asing) + hanya 1x GET sync (bukan 3x)
     }
 
     // RISK-14: verifikasi middleware CSRF aktif pada seluruh route mutasi dan tidak ada GET yang mengubah state

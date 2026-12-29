@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\Order;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -21,6 +23,19 @@ class XenditService
         $expected = (string) config('services.xendit.webhook_token', '');
 
         return $expected !== '' && is_string($token) && $token !== '' && hash_equals($expected, $token);
+    }
+
+    // Pastikan URL redirect benar-benar domain resmi Xendit di atas HTTPS (cegah open redirect).
+    public static function isAllowedRedirectUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        if (! is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https') {
+            return false;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        return $host === 'xendit.co' || str_ends_with($host, '.xendit.co');
     }
 
     private static function baseUrl(): string
@@ -73,10 +88,27 @@ class XenditService
             return ['ok' => false, 'message' => 'Pembayaran online Xendit belum diaktifkan di server ini.'];
         }
 
-        if (! $order->canPay()) {
-            return ['ok' => false, 'message' => 'Pesanan ini tidak dalam status yang dapat dibayar.'];
-        }
+        try {
+            return Cache::lock("xendit:create-invoice:{$order->id}", 10)->block(5, function () use ($order) {
+                $order->refresh();
 
+                if (! $order->canPay()) {
+                    if ($order->payment_status === 'lunas') {
+                        return ['ok' => true, 'already_paid' => true, 'invoice_url' => null, 'invoice_id' => $order->xendit_invoice_id];
+                    }
+
+                    return ['ok' => false, 'message' => 'Pesanan ini tidak dalam status yang dapat dibayar.'];
+                }
+
+                return self::createOrReuseInvoiceLocked($order);
+            });
+        } catch (LockTimeoutException) {
+            return ['ok' => false, 'message' => 'Tagihan Xendit sedang disiapkan. Tunggu beberapa detik lalu coba lagi.'];
+        }
+    }
+
+    private static function createOrReuseInvoiceLocked(Order $order): array
+    {
         $order->loadMissing('items');
 
         // Pakai ulang invoice lama jika nominal belum berubah dan statusnya masih PENDING.
@@ -104,7 +136,7 @@ class XenditService
 
             if ($existingStatus === 'PENDING' && filled($existing['invoice_url'] ?? $order->xendit_invoice_url)) {
                 $url = (string) ($existing['invoice_url'] ?? $order->xendit_invoice_url);
-                if (str_starts_with($url, 'https://')) {
+                if (self::isAllowedRedirectUrl($url)) {
                     return [
                         'ok' => true,
                         'already_paid' => false,
@@ -176,7 +208,7 @@ class XenditService
             $invoiceId = (string) ($data['id'] ?? '');
             $invoiceUrl = (string) ($data['invoice_url'] ?? '');
 
-            if ($invoiceId === '' || ! str_starts_with($invoiceUrl, 'https://')) {
+            if ($invoiceId === '' || ! self::isAllowedRedirectUrl($invoiceUrl)) {
                 Log::warning('xendit.create_invoice_invalid_response', [
                     'order_id' => $order->id,
                     'order_code' => $order->code,
@@ -224,7 +256,8 @@ class XenditService
     }
 
     // Sinkronisasi status pembayaran langsung dari server Xendit (fallback saat customer redirect kembali).
-    public static function syncOrderPayment(Order $order): bool
+    // Menggunakan cooldown cache agar refresh berulang tidak membanjiri API Xendit.
+    public static function syncOrderPayment(Order $order, bool $force = false): bool
     {
         if (
             ! self::isConfigured()
@@ -232,6 +265,16 @@ class XenditService
             || $order->payment_status === 'lunas'
             || $order->status === 'dibatalkan'
         ) {
+            return false;
+        }
+
+        $cooldownKey = "xendit:sync-cooldown:{$order->id}";
+        if ($force) {
+            if (! Cache::add("xendit:sync-force:{$order->id}", 1, 3)) {
+                return false;
+            }
+            Cache::put($cooldownKey, 1, 15);
+        } elseif (! Cache::add($cooldownKey, 1, 15)) {
             return false;
         }
 

@@ -71,7 +71,7 @@ class OrderController extends Controller
         // Jika customer baru kembali dari Xendit dan webhook belum tiba, sinkronisasi langsung ke API Xendit.
         $syncedNow = false;
         if ($order->payment_status !== 'lunas' && $order->xendit_invoice_id && XenditService::isConfigured()) {
-            $syncedNow = XenditService::syncOrderPayment($order);
+            $syncedNow = XenditService::syncOrderPayment($order, $request->query('payment') === 'success');
             if ($syncedNow) {
                 $order->refresh();
             }

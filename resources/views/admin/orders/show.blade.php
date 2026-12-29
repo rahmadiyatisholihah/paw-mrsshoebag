@@ -53,6 +53,7 @@
             <h2 id="upd" class="card-title">Perbarui pesanan</h2>
             <form method="POST" action="{{ route('admin.orders.update', $order) }}" class="grid gap-4" novalidate>
                 @csrf @method('PUT')
+                <input type="hidden" name="expected_payment_status" value="{{ $order->payment_status }}">
                 <div class="grid gap-4 sm:grid-cols-3">
                     <div class="field">
                         <label class="label" for="st">Status</label>

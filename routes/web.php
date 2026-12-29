@@ -40,7 +40,7 @@ Route::middleware(EnsureCustomer::class)
         Route::get('/orders/{order}', [Customer\OrderController::class, 'show'])->name('orders.show');
         Route::get('/orders/{order}/pay', [Customer\OrderController::class, 'pay'])->name('orders.pay');
         Route::post('/orders/{order}/pay/xendit', [Customer\OrderController::class, 'payWithXendit'])->middleware('throttle:payment-init')->name('orders.pay-xendit');
-        Route::patch('/orders/{order}/cancel', [Customer\OrderController::class, 'cancel'])->name('orders.cancel');
+        Route::patch('/orders/{order}/cancel', [Customer\OrderController::class, 'cancel'])->middleware('throttle:order-cancel')->name('orders.cancel');
     });
 
 // ---------- Dashboard CUSTOMER ----------
