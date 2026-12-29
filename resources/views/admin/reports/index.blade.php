@@ -32,10 +32,10 @@
 </form>
 
 <dl class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    <div class="card"><dt class="text-sm text-muted">Pendapatan lunas</dt><dd class="num mt-1 font-display text-3xl">@rupiah($summary['revenue'])</dd></div>
-    <div class="card"><dt class="text-sm text-muted">Pesanan</dt><dd class="num mt-1 font-display text-3xl">{{ $summary['orders'] }}</dd><dd class="text-sm text-muted">{{ $summary['paidOrders'] }} lunas, {{ $summary['cancelled'] }} dibatalkan</dd></div>
-    <div class="card"><dt class="text-sm text-muted">Rata-rata per pesanan lunas</dt><dd class="num mt-1 font-display text-3xl">@rupiah($summary['average'])</dd></div>
-    <div class="card"><dt class="text-sm text-muted">Belum dibayar</dt><dd class="num mt-1 font-display text-3xl">@rupiah($summary['unpaid'])</dd></div>
+    <div class="card"><dt class="text-sm text-muted">Pendapatan lunas</dt><dd class="num metric-money mt-1">@rupiah($summary['revenue'])</dd></div>
+    <div class="card"><dt class="text-sm text-muted">Pesanan</dt><dd class="num metric-val mt-1">{{ $summary['orders'] }}</dd><dd class="text-sm text-muted">{{ $summary['paidOrders'] }} lunas, {{ $summary['cancelled'] }} dibatalkan</dd></div>
+    <div class="card"><dt class="text-sm text-muted">Rata-rata per pesanan lunas</dt><dd class="num metric-money mt-1">@rupiah($summary['average'])</dd></div>
+    <div class="card"><dt class="text-sm text-muted">Belum dibayar</dt><dd class="num metric-money mt-1">@rupiah($summary['unpaid'])</dd></div>
 </dl>
 
 <div class="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">

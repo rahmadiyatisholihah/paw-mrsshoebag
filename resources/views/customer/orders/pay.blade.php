@@ -10,7 +10,7 @@
 <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
     <section class="card text-center" aria-labelledby="pay-title">
         <h2 id="pay-title" class="font-sans text-sm font-bold text-muted">Total yang dibayar</h2>
-        <p class="num mt-1 font-display text-5xl">@rupiah($order->total)</p>
+        <p class="num pay-total mt-1">@rupiah($order->total)</p>
         <div class="relative mx-auto mt-6 grid aspect-square w-full max-w-72 place-items-center overflow-hidden rounded-control bg-paper-2 p-4">
             @if (file_exists(public_path(config('laundry.qris_image'))))
                 <img class="absolute inset-0 size-full object-contain" src="{{ asset(config('laundry.qris_image')) }}" alt="QRIS {{ config('laundry.qris_merchant') }}" width="560" height="560">

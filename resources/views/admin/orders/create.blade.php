@@ -74,7 +74,7 @@
         <section class="well" aria-labelledby="pay">
             <h2 id="pay" class="card-title">Pembayaran</h2>
             <p class="text-sm text-muted">Total</p>
-            <p class="num font-display text-4xl" id="total" aria-live="polite">Rp&nbsp;0</p>
+            <p class="num metric-money mt-1" id="total" aria-live="polite">Rp&nbsp;0</p>
             <div class="field mt-4" id="finalField" hidden>
                 <label class="label" for="total_final">Harga final (Rp)</label>
                 <input class="input num" id="total_final" name="total_final" type="number" inputmode="numeric" min="1" value="{{ old('total_final') }}" @error('total_final') aria-invalid="true" @enderror>

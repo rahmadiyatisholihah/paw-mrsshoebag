@@ -9,8 +9,8 @@
     {{-- Hero: kertas kotak-kotak, judul besar, foto toko seperti polaroid --}}
     <section class="paper-grid" aria-labelledby="hero-title">
         <div class="wrap grid min-h-[min(calc(100dvh-4.5rem),50rem)] items-center gap-12 pt-16 pb-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
-            <div class="@container">
-                <h1 id="hero-title" class="max-w-[12ch] text-[clamp(3.25rem,15cqi,var(--text-display))] leading-[0.92]">Mau treatment apa hari ini?</h1>
+            <div class="@container min-w-0">
+                <h1 id="hero-title" class="hero-heading">Mau treatment apa hari ini?</h1>
                 <p class="mt-6 max-w-[34ch] text-lg text-ink-2">Pilih barangnya, booking di sini, lalu antar ke cabang Mrs. Shoe & Bag terdekat.</p>
                 <p class="mt-8 flex flex-wrap gap-3">
                     <a class="btn btn-lg" href="{{ route('customer.orders.create') }}">Booking sekarang</a>
@@ -18,10 +18,10 @@
                 </p>
             </div>
 
-            <figure class="relative mx-auto w-full max-w-sm rotate-2 bg-paper p-3 pb-12 lift border border-rule">
+            <figure class="polaroid-card relative mx-auto w-full max-w-sm rotate-2 bg-paper lift border border-rule">
                 <span class="absolute -top-3 left-1/2 h-6 w-28 -translate-x-1/2 -rotate-3 bg-champagne/90" aria-hidden="true"></span>
                 <img class="aspect-[4/5] w-full object-cover" src="{{ asset('images/toko.jpg') }}" alt="Konter Mrs. Shoe & Bag dengan logo di meja depan" width="401" height="520">
-                <figcaption class="absolute inset-x-3 bottom-3 text-center font-display text-2xl">{{ config('laundry.store_short_location') }}</figcaption>
+                <figcaption class="polaroid-cap">{{ config('laundry.store_short_location') }}</figcaption>
             </figure>
         </div>
     </section>
@@ -32,12 +32,12 @@
             <div class="on-light punched relative rounded-card bg-paper px-5 pt-12 pb-8 text-ink sm:px-10">
                 <h2 id="cat-title" class="text-center text-section">Pilih barangmu</h2>
                 <p class="mt-2 text-center text-muted">Harga lengkap ada di langkah booking.</p>
-                <ul class="mt-10 grid grid-cols-2 border-t-[1.5px] border-l-[1.5px] border-ink md:grid-cols-4 xl:grid-cols-7">
+                <ul class="cat-grid mt-10 border-t-[1.5px] border-l-[1.5px] border-ink">
                     @foreach ($categories as $category)
                         <li class="border-r-[1.5px] border-b-[1.5px] border-ink">
-                            <a class="group grid h-full min-h-40 content-between gap-4 p-4 no-underline transition-[background-color] hover:bg-peony-soft active:bg-peony" href="{{ route('customer.orders.create', ['kategori' => $category->slug]) }}">
-                                <span>
-                                    <span class="block font-display text-3xl leading-none">{{ $category->name }}</span>
+                            <a class="group grid h-full min-h-40 min-w-0 content-between gap-4 p-4 no-underline transition-[background-color] hover:bg-peony-soft active:bg-peony" href="{{ route('customer.orders.create', ['kategori' => $category->slug]) }}">
+                                <span class="min-w-0">
+                                    <span class="cat-title">{{ $category->name }}</span>
                                     <span class="mt-2 block text-xs text-muted">{{ $category->description }}</span>
                                 </span>
                                 <span class="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -67,9 +67,9 @@
                 @endforeach
             </ol>
             <ul class="mt-10 flex flex-wrap gap-4" aria-label="Biaya tambahan">
-                <li class="blob bg-peony"><span class="font-display text-3xl leading-none">2x</span><span class="mt-1 text-xs font-bold">Express</span></li>
-                <li class="blob bg-field-2 text-field-ink"><span class="font-display text-3xl leading-none">+100K</span><span class="mt-1 text-xs font-bold">Home Service</span></li>
-                <li class="blob bg-champagne"><span class="font-display text-3xl leading-none">QRIS</span><span class="mt-1 text-xs font-bold">Semua e-wallet</span></li>
+                <li class="blob bg-peony"><span class="blob-num">2x</span><span class="mt-1 text-xs font-bold">Express</span></li>
+                <li class="blob bg-field-2 text-field-ink"><span class="blob-num">+100K</span><span class="mt-1 text-xs font-bold">Home Service</span></li>
+                <li class="blob bg-champagne"><span class="blob-num">QRIS</span><span class="mt-1 text-xs font-bold">Semua e-wallet</span></li>
             </ul>
         </div>
 
@@ -80,7 +80,7 @@
                     <strong class="num text-sm">MSB-CONTOH-01</strong>
                     <span class="badge badge-info">Sedang dicuci</span>
                 </div>
-                <p class="mt-5 font-display text-4xl leading-none">Sneakers putih</p>
+                <p class="ticket-title mt-5">Sneakers putih</p>
                 <p class="mt-2 text-sm text-muted">White Shoes, ditambah Re-Touch Shoes</p>
                 <ol class="steps mt-6">
                     <li class="done">Konfirmasi</li><li class="done">Dikonfirmasi</li><li class="now">Dicuci</li><li>Siap</li><li>Selesai</li>
@@ -149,7 +149,7 @@
 <footer class="on-dark relative scallop-t bg-field-2 py-12 text-field-ink">
     <div class="wrap grid gap-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
         <div>
-            <p class="font-display text-4xl">Sampai ketemu di toko.</p>
+            <p class="footer-tagline">Sampai ketemu di toko.</p>
             <img class="mt-6 h-12 w-auto" src="{{ asset('images/logo-light.png') }}" alt="Mrs. Shoe & Bag, Care and Treatment" width="476" height="122" loading="lazy">
         </div>
         <ul class="flex flex-wrap gap-x-6 gap-y-2 font-bold">

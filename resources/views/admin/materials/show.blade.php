@@ -46,7 +46,7 @@
     <aside class="grid gap-6">
         <section class="well" aria-labelledby="adj">
             <p class="text-sm text-muted">Sisa stok</p>
-            <p class="num font-display text-4xl">{{ $material->qtyLabel($material->stock) }}</p>
+            <p class="num metric-val">{{ $material->qtyLabel($material->stock) }}</p>
             <h2 id="adj" class="card-title mt-6">Catat stok</h2>
             <form method="POST" action="{{ route('admin.materials.adjust', $material) }}" class="grid gap-4" novalidate>
                 @csrf

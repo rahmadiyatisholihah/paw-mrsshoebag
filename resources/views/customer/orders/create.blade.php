@@ -18,8 +18,8 @@
         <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             @foreach ($catalog as $cat)
                 <li>
-                    <button type="button" class="grid min-h-30 w-full cursor-pointer content-start gap-1 rounded-card border-2 border-ink bg-paper p-5 text-left transition-transform hover:-translate-y-0.5 active:translate-y-0.5" data-cat="{{ $cat['key'] }}">
-                        <span class="font-display text-3xl">{{ $cat['label'] }}</span>
+                    <button type="button" class="grid min-h-30 w-full min-w-0 cursor-pointer content-start gap-1 rounded-card border-2 border-ink bg-paper p-5 text-left transition-transform hover:-translate-y-0.5 active:translate-y-0.5" data-cat="{{ $cat['key'] }}">
+                        <span class="booking-cat-title">{{ $cat['label'] }}</span>
                         <span class="text-sm text-muted">{{ $cat['what'] }}</span>
                     </button>
                 </li>
@@ -133,8 +133,8 @@
 
     {{-- Bar total yang menempel di bawah --}}
     <div class="on-dark fixed inset-x-0 bottom-0 z-20 bg-field-2 text-field-ink">
-        <div class="wrap flex items-center justify-between gap-4 py-3">
-            <div class="min-w-0"><small class="block text-field-muted"><span id="count">0</span> barang, total</small><strong class="num font-display text-3xl" id="total">Rp&nbsp;0</strong></div>
+        <div class="wrap sticky-bar-inner">
+            <div class="min-w-0"><small class="block text-field-muted"><span id="count">0</span> barang, total</small><strong class="num sticky-total" id="total">Rp&nbsp;0</strong></div>
             <button type="button" class="btn" id="next" disabled>Pilih barang dulu</button>
         </div>
     </div>
@@ -229,7 +229,7 @@
       const s = byId[it.serviceId];
       const qty = String(it.qty).replace('.', ',') + ' ' + s.unitLabel;
       const extra = it.addons.length ? ', ditambah ' + it.addons.map((a) => esc(byId[a].name)).join(' dan ') : '';
-      return `<li class="flex items-start justify-between gap-4 border-b border-rule py-4"><div class="min-w-0"><p class="font-display text-2xl">${esc(it.itemName)}</p><p class="text-sm text-muted">${esc(s.name)}${extra}, ${esc(qty)}</p>`
+      return `<li class="flex items-start justify-between gap-4 border-b border-rule py-4"><div class="min-w-0"><p class="cart-item-title">${esc(it.itemName)}</p><p class="text-sm text-muted">${esc(s.name)}${extra}, ${esc(qty)}</p>`
         + `<button type="button" class="btn-text btn-danger text-sm" data-remove="${i}">Hapus</button></div><p class="num font-bold whitespace-nowrap">${rp(lineTotal(it))}</p></li>`;
     }).join('') : '<li class="well text-muted">Belum ada barang. Tambah barang untuk mulai.</li>';
     $('quoteNote').hidden = !cart.some(isQuote);

@@ -10,9 +10,9 @@
 @section('content')
 <dl class="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
     @foreach ([['Belum dibayar', $unpaidOrders], ['Sedang berjalan', $activeOrders], ['Selesai', $doneOrders]] as [$label, $value])
-        <div class="well"><dt class="text-sm text-muted">{{ $label }}</dt><dd class="num mt-1 font-display text-4xl">{{ $value }}</dd></div>
+        <div class="well"><dt class="text-sm text-muted">{{ $label }}</dt><dd class="num metric-val mt-1">{{ $value }}</dd></div>
     @endforeach
-    <div class="well col-span-2 lg:col-span-1"><dt class="text-sm text-muted">Total belanja</dt><dd class="num mt-1 font-display text-3xl">@rupiah($totalSpent)</dd></div>
+    <div class="well col-span-2 lg:col-span-1"><dt class="text-sm text-muted">Total belanja</dt><dd class="num metric-money mt-1">@rupiah($totalSpent)</dd></div>
 </dl>
 
 <form method="GET" class="mb-6 flex flex-wrap items-end gap-4">

@@ -19,7 +19,7 @@
     ] as [$label, $value, $link])
         <div class="card">
             <dt class="text-sm text-muted">{{ $label }}</dt>
-            <dd class="num mt-1 font-display text-5xl">{{ $value }}</dd>
+            <dd class="num metric-val mt-1">{{ $value }}</dd>
             <dd class="mt-2 text-sm"><a class="font-bold underline underline-offset-4" href="{{ $link }}">Lihat pesanan</a></dd>
         </div>
     @endforeach
@@ -43,9 +43,9 @@
 @if (auth()->user()->isOwner())
     <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <dl class="grid content-start gap-4 sm:grid-cols-3 lg:grid-cols-1">
-            <div class="well"><dt class="text-sm text-muted">Pendapatan lunas, 30 hari</dt><dd class="num mt-1 font-display text-3xl xl:text-3xl">@rupiah($revenue30)</dd></div>
-            <div class="well"><dt class="text-sm text-muted">Pesanan, 30 hari</dt><dd class="num mt-1 font-display text-4xl">{{ $orders30 }}</dd></div>
-            <div class="well"><dt class="text-sm text-muted">Customer terdaftar</dt><dd class="num mt-1 font-display text-4xl">{{ $customers }}</dd></div>
+            <div class="well"><dt class="text-sm text-muted">Pendapatan lunas, 30 hari</dt><dd class="num metric-money mt-1">@rupiah($revenue30)</dd></div>
+            <div class="well"><dt class="text-sm text-muted">Pesanan, 30 hari</dt><dd class="num metric-val mt-1">{{ $orders30 }}</dd></div>
+            <div class="well"><dt class="text-sm text-muted">Customer terdaftar</dt><dd class="num metric-val mt-1">{{ $customers }}</dd></div>
         </dl>
 
         @php $max = max(1, collect($lastDays)->max('total')); @endphp
