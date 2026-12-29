@@ -74,7 +74,7 @@ class OrderController extends Controller
         return view('customer.orders.show', [
             'order' => $order,
             'statuses' => Order::STATUSES,
-            'adminWaLink' => WhatsAppService::link(config('laundry.admin_whatsapp'), WhatsAppService::messageForAdmin($order)),
+            'adminWaLink' => WhatsAppService::link($order->branchWhatsApp(), WhatsAppService::messageForAdmin($order)),
         ]);
     }
 

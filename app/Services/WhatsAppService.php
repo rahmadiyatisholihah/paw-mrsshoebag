@@ -83,7 +83,7 @@ class WhatsAppService
             $lines[] = '+ Express (2x harga)';
         }
         if ($order->on_site) {
-            $lines[] = '+ Dikerjakan di tempat (Rp ' . number_format(config('laundry.on_site_fee'), 0, ',', '.') . ')';
+            $lines[] = '+ Home Service / dikerjakan di lokasi (Rp ' . number_format(config('laundry.on_site_fee'), 0, ',', '.') . ')';
         }
         $lines[] = 'Total: *Rp ' . number_format($order->total, 0, ',', '.') . '*';
         $lines[] = 'Pembayaran: ' . $order->paymentLabel();
@@ -101,7 +101,7 @@ class WhatsAppService
             $lines[] = 'Bayar via QRIS: ' . $order->link('pay');
         }
         if ($order->needsDropOff()) {
-            $lines[] = 'Silakan antar barang ke toko: ' . config('laundry.store_name');
+            $lines[] = 'Silakan antar barang ke toko: ' . $order->branchName();
         }
         $lines[] = 'Cek status pesanan: ' . $order->link('show');
 

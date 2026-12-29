@@ -190,14 +190,14 @@ class SecurityAuditRegressionTest extends TestCase
         $retouch = Service::where('name', 'Re-Touch Shoes')->firstOrFail();      // 65.000
         $twoSide = Service::where('name', 'Springbed Two Side')->firstOrFail();  // addon kategori rumah (bukan sepatu)
 
-        // PASS-13: (2x(55k + 65k) + 1x55k) * 2 (express) + 100k (on-site) = 690.000
+        // Express pada barang kecil (Sepatu): (2x(55k + 65k) + 1x55k) * 2 = 590.000
         // Kirim field manipulasi total/price/payment_status/status untuk uji overposting (RISK-09)
         $this->post(route('customer.orders.store'), [
             'customer_name' => 'Pembeli Uji',
             'email' => 'pembeli@example.com',
             'whatsapp' => '081234567890',
             'is_express' => 1,
-            'on_site' => 1,
+            'on_site' => 0,
             'total' => 1,
             'payment_status' => 'lunas',
             'status' => 'selesai',
@@ -209,10 +209,46 @@ class SecurityAuditRegressionTest extends TestCase
         ])->assertRedirect();
 
         $order = Order::latest('id')->firstOrFail();
-        $this->assertSame(690000, $order->total);
+        $this->assertSame(590000, $order->total);
+        $this->assertSame('minangkabau', $order->branch);
         $this->assertSame('belum_bayar', $order->payment_status);
         $this->assertSame('menunggu_konfirmasi', $order->status);
         $this->assertNull($order->user_id);
+
+        // Home Service (on_site=1) ditolak untuk barang kecil (non-rumah)
+        $this->post(route('customer.orders.store'), $this->validBookingPayload([
+            'on_site' => 1,
+        ]))->assertSessionHasErrors('on_site');
+
+        // Home Service (on_site=1) diizinkan untuk kategori furnitur & rumah (Springbed 200k + 100k = 300k)
+        $springbed = Service::where('name', 'Springbed Single (One Side)')->firstOrFail();
+        $this->post(route('customer.orders.store'), $this->validBookingPayload([
+            'is_express' => 0,
+            'on_site' => 1,
+            'branch' => 'ragunan',
+            'items' => [['service_id' => $springbed->id, 'item_name' => 'Springbed Utama', 'qty' => 1]],
+        ]))->assertRedirect();
+
+        $homeOrder = Order::latest('id')->firstOrFail();
+        $this->assertSame(300000, $homeOrder->total);
+        $this->assertTrue($homeOrder->on_site);
+        $this->assertSame('ragunan', $homeOrder->branch);
+        $this->get($homeOrder->link('show'))->assertOk()->assertSee('Mrs. Shoe & Bag Ragunan');
+
+        // Cabang tidak valid ditolak
+        $this->post(route('customer.orders.store'), $this->validBookingPayload([
+            'branch' => 'cabang-palsu',
+        ]))->assertSessionHasErrors('branch');
+
+        // Halaman Home & Booking memakai Minangkabau sebagai alamat default
+        $this->get('/')->assertOk()
+            ->assertSee('Mrs. Shoe & Bag Minangkabau')
+            ->assertSee('https://maps.app.goo.gl/zcoTuRdyKQGUZ7zB6');
+        $this->get(route('customer.orders.create'))->assertOk()
+            ->assertSee('Reguler')
+            ->assertSee('Express')
+            ->assertSee('Mrs. Shoe & Bag Minangkabau')
+            ->assertSee('Mrs. Shoe & Bag Cinere Raya');
 
         // Addon dari kategori berbeda ditolak
         $this->post(route('customer.orders.store'), $this->validBookingPayload([

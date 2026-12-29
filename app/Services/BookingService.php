@@ -51,6 +51,7 @@ class BookingService
         return [
             'customer_name' => 'required|string|max:100',
             'whatsapp' => ['required', 'string', 'max:20', WhatsAppService::validationRule()],
+            'branch' => ['nullable', 'string', Rule::in(array_keys(config('laundry.branches', [])))],
             'notes' => 'nullable|string|max:500',
             'is_express' => 'nullable|boolean',
             'on_site' => 'nullable|boolean',
@@ -66,6 +67,7 @@ class BookingService
     public static function messages(): array
     {
         return [
+            'branch.in' => 'Cabang tujuan tidak valid. Silakan pilih cabang yang tersedia.',
             'items.required' => 'Tambahkan minimal 1 barang.',
             'items.*.service_id.required' => 'Pilih treatment untuk setiap barang.',
             'items.*.service_id.in' => 'Ada layanan yang sudah tidak tersedia. Silakan pilih layanan lain.',
@@ -84,6 +86,7 @@ class BookingService
                 'customer_name' => $data['customer_name'],
                 'email' => $data['email'] ?? null,
                 'whatsapp' => WhatsAppService::normalize($data['whatsapp']),
+                'branch' => $data['branch'] ?? config('laundry.default_branch', 'minangkabau'),
                 'notes' => $data['notes'] ?? null,
                 'is_express' => (bool) ($data['is_express'] ?? false),
                 'on_site' => (bool) ($data['on_site'] ?? false),
@@ -94,10 +97,15 @@ class BookingService
             $itemsTotal = 0;
             $maxDays = 1;
             $needsQuote = false;
+            $allowsOnSite = false;
+            $onSiteCategories = config('laundry.on_site_categories', ['rumah']);
 
             foreach ($data['items'] as $index => $row) {
                 // Harga selalu diambil dari database, bukan dari form (supaya tidak bisa diakali).
-                $service = Service::active()->main()->findOrFail($row['service_id']);
+                $service = Service::active()->main()->with('category')->findOrFail($row['service_id']);
+                if ($service->category && in_array($service->category->slug, $onSiteCategories, true)) {
+                    $allowsOnSite = true;
+                }
 
                 // Treatment tambahan hanya yang memang milik kategori barang ini.
                 $requestedAddonIds = array_values(array_unique(array_map('intval', $row['addons'] ?? [])));
@@ -132,6 +140,12 @@ class BookingService
                 $itemsTotal += $subtotal;
                 $maxDays = max($maxDays, $service->duration_days, (int) $addons->max('duration_days'));
                 $needsQuote = $needsQuote || $service->needsQuote() || $addons->contains(fn ($a) => $a->needsQuote());
+            }
+
+            if ($order->on_site && ! $allowsOnSite) {
+                throw ValidationException::withMessages([
+                    'on_site' => 'Layanan dikerjakan di lokasi customer (Home Service) hanya tersedia untuk kategori Furnitur & rumah.',
+                ]);
             }
 
             $finalTotal = Order::calculateTotal($itemsTotal, $order->is_express, $order->on_site);

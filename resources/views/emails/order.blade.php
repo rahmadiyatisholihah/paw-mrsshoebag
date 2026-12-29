@@ -21,7 +21,7 @@
                     <tr><td style="color:#78716c;padding:3px 0;">Estimasi selesai</td><td align="right">{{ $order->estimated_done->format('d/m/Y') }}</td></tr>
                 @endif
                 @if ($order->needsDropOff())
-                    <tr><td style="color:#78716c;padding:3px 0;">Antar barang ke</td><td align="right">{{ config('laundry.store_name') }}</td></tr>
+                    <tr><td style="color:#78716c;padding:3px 0;">Antar barang ke</td><td align="right">{{ $order->branchName() }}</td></tr>
                 @endif
             </table>
 
@@ -36,7 +36,7 @@
                     <tr><td style="padding:6px 0;color:#78716c;">Express (2x harga)</td><td align="right" style="color:#78716c;">Ya</td></tr>
                 @endif
                 @if ($order->on_site)
-                    <tr><td style="padding:6px 0;color:#78716c;">Dikerjakan di tempat</td><td align="right" style="color:#78716c;">+ Rp {{ number_format(config('laundry.on_site_fee'), 0, ',', '.') }}</td></tr>
+                    <tr><td style="padding:6px 0;color:#78716c;">Home Service (dikerjakan di lokasi)</td><td align="right" style="color:#78716c;">+ Rp {{ number_format(config('laundry.on_site_fee'), 0, ',', '.') }}</td></tr>
                 @endif
                 <tr>
                     <td style="padding:12px 0;"><strong>Total</strong></td>
@@ -58,7 +58,7 @@
     </tr>
     <tr>
         <td style="padding:18px 28px;border-top:1px solid #f0ece8;font-size:12px;color:#78716c;">
-            {{ config('laundry.store_name') }} · {{ config('laundry.store_address') }} · WhatsApp: +{{ config('laundry.admin_whatsapp') }}
+            {{ $order->branchName() }} · {{ $order->branchAddress() }} · WhatsApp: +{{ $order->branchWhatsApp() }}
         </td>
     </tr>
 </table>

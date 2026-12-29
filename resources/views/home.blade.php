@@ -11,7 +11,7 @@
         <div class="wrap grid min-h-[min(calc(100dvh-4.5rem),50rem)] items-center gap-12 pt-16 pb-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
             <div class="@container">
                 <h1 id="hero-title" class="max-w-[12ch] text-[clamp(3.25rem,15cqi,var(--text-display))] leading-[0.92]">Mau treatment apa hari ini?</h1>
-                <p class="mt-6 max-w-[34ch] text-lg text-ink-2">Pilih barangnya, booking di sini, lalu antar ke toko kami di Limo.</p>
+                <p class="mt-6 max-w-[34ch] text-lg text-ink-2">Pilih barangnya, booking di sini, lalu antar ke cabang Mrs. Shoe & Bag terdekat.</p>
                 <p class="mt-8 flex flex-wrap gap-3">
                     <a class="btn btn-lg" href="{{ route('customer.orders.create') }}">Booking sekarang</a>
                     <a class="btn-quiet btn-lg" href="#pilih-barang">Lihat barang</a>
@@ -21,7 +21,7 @@
             <figure class="relative mx-auto w-full max-w-sm rotate-2 bg-paper p-3 pb-12 lift border border-rule">
                 <span class="absolute -top-3 left-1/2 h-6 w-28 -translate-x-1/2 -rotate-3 bg-champagne/90" aria-hidden="true"></span>
                 <img class="aspect-[4/5] w-full object-cover" src="{{ asset('images/toko.jpg') }}" alt="Konter Mrs. Shoe & Bag dengan logo di meja depan" width="401" height="520">
-                <figcaption class="absolute inset-x-3 bottom-3 text-center font-display text-2xl">Gerai Limo, Depok</figcaption>
+                <figcaption class="absolute inset-x-3 bottom-3 text-center font-display text-2xl">{{ config('laundry.store_short_location') }}</figcaption>
             </figure>
         </div>
     </section>
@@ -68,7 +68,7 @@
             </ol>
             <ul class="mt-10 flex flex-wrap gap-4" aria-label="Biaya tambahan">
                 <li class="blob bg-peony"><span class="font-display text-3xl leading-none">2x</span><span class="mt-1 text-xs font-bold">Express</span></li>
-                <li class="blob bg-field-2 text-field-ink"><span class="font-display text-3xl leading-none">+100K</span><span class="mt-1 text-xs font-bold">Dikerjakan di tempat</span></li>
+                <li class="blob bg-field-2 text-field-ink"><span class="font-display text-3xl leading-none">+100K</span><span class="mt-1 text-xs font-bold">Home Service</span></li>
                 <li class="blob bg-champagne"><span class="font-display text-3xl leading-none">QRIS</span><span class="mt-1 text-xs font-bold">Semua e-wallet</span></li>
             </ul>
         </div>
@@ -116,11 +116,19 @@
     {{-- Kunjungi toko: kartu bertepi gelombang di atas champagne --}}
     <section class="bg-champagne px-4 pt-20 pb-24 sm:px-6" aria-labelledby="visit-title">
         <div class="relative mx-auto max-w-3xl rounded-[2rem] bg-paper px-6 py-12 text-center [--scallop-inset:1.25rem] [--scallop:var(--color-paper)] scallop-t sm:px-12">
-            <h2 id="visit-title" class="text-section">Antar barangmu ke Limo</h2>
+            <h2 id="visit-title" class="text-section">Kunjungi gerai kami</h2>
+            <p class="mt-2 text-sm text-muted">Tersedia {{ count(config('laundry.branches', [])) }} cabang di Jakarta & Depok — bisa pilih cabang tujuan saat booking.</p>
             <dl class="mx-auto mt-8 grid max-w-xl gap-3 text-left">
-                @foreach ([['Toko', config('laundry.store_name')], ['Alamat', config('laundry.store_address')]] as [$label, $value])
-                    <div class="grid gap-1 border-t border-rule pt-3 sm:grid-cols-[7rem_minmax(0,1fr)]"><dt class="text-muted">{{ $label }}</dt><dd>{{ $value }}</dd></div>
-                @endforeach
+                <div class="grid gap-1 border-t border-rule pt-3 sm:grid-cols-[7rem_minmax(0,1fr)]"><dt class="text-muted">Gerai utama</dt><dd class="font-bold">{{ config('laundry.store_name') }}</dd></div>
+                <div class="grid gap-1 border-t border-rule pt-3 sm:grid-cols-[7rem_minmax(0,1fr)]">
+                    <dt class="text-muted">Alamat</dt>
+                    <dd>
+                        {{ config('laundry.store_address') }}
+                        @if (config('laundry.store_maps_url'))
+                            <span class="mt-1 block"><a class="text-sm font-bold underline decoration-peony-deep decoration-2 underline-offset-4" href="{{ config('laundry.store_maps_url') }}" target="_blank" rel="noopener noreferrer">Buka di Google Maps</a></span>
+                        @endif
+                    </dd>
+                </div>
                 <div class="grid gap-1 border-t border-rule pt-3 sm:grid-cols-[7rem_minmax(0,1fr)]"><dt class="text-muted">WhatsApp</dt><dd><a class="font-bold underline decoration-peony-deep decoration-2 underline-offset-4" href="https://wa.me/{{ config('laundry.admin_whatsapp') }}">+{{ config('laundry.admin_whatsapp') }}</a></dd></div>
                 <div class="grid gap-1 border-t border-rule pt-3 sm:grid-cols-[7rem_minmax(0,1fr)]"><dt class="text-muted">Jam buka</dt><dd>
                     @if (config('laundry.opening_hours'))
@@ -132,7 +140,7 @@
             </dl>
             <div class="mt-8 flex flex-wrap justify-center gap-3">
                 <a class="btn btn-lg" href="{{ route('customer.orders.create') }}">Booking sekarang</a>
-                <a class="btn-quiet btn-lg" href="{{ config('laundry.linktree') }}">Lihat cabang lain</a>
+                <a class="btn-quiet btn-lg" href="{{ config('laundry.linktree') }}" target="_blank" rel="noopener noreferrer">Lihat semua cabang</a>
             </div>
         </div>
     </section>

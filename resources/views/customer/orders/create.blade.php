@@ -93,13 +93,36 @@
             </div>
             <aside class="grid gap-6">
                 <div class="well">
-                    <h3 class="card-title">Layanan tambahan</h3>
-                    <label class="check"><input type="checkbox" id="isExpress" name="is_express" value="1" @checked(old('is_express'))><span><strong>Express</strong>, dikerjakan lebih cepat, 2x harga</span></label>
-                    <label class="check"><input type="checkbox" id="onSite" name="on_site" value="1" @checked(old('on_site'))><span><strong>Dikerjakan di tempat</strong>, tambah @rupiah(config('laundry.on_site_fee'))</span></label>
+                    <h3 class="card-title">Kecepatan pengerjaan</h3>
+                    <div class="grid gap-2">
+                        <label class="check"><input type="radio" id="speedRegular" name="is_express" value="0" @checked(! old('is_express'))><span><strong>Reguler</strong>, estimasi standar, harga normal</span></label>
+                        <label class="check"><input type="radio" id="isExpress" name="is_express" value="1" @checked(old('is_express'))><span><strong>Express</strong>, dikerjakan lebih cepat, 2x harga</span></label>
+                    </div>
+                    <div id="onSiteWrap" class="mt-4 border-t border-rule pt-4" hidden>
+                        <label class="check"><input type="checkbox" id="onSite" name="on_site" value="1" @checked(old('on_site'))><span><strong>Home Service</strong> (dikerjakan di lokasi customer, khusus furnitur &amp; rumah), tambah @rupiah(config('laundry.on_site_fee'))</span></label>
+                        @error('on_site')<span class="error mt-1 block">{{ $message }}</span>@enderror
+                    </div>
                 </div>
                 <div class="well">
-                    <h3 class="card-title">Antar barang ke</h3>
-                    <p>{{ config('laundry.store_name') }}. {{ config('laundry.store_address') }}</p>
+                    <h3 class="card-title" id="branchHeading">Antar barang ke</h3>
+                    @php
+                        $branches = config('laundry.branches', []);
+                        $selectedBranch = old('branch', config('laundry.default_branch', 'minangkabau'));
+                        $currentBranch = $branches[$selectedBranch] ?? reset($branches);
+                    @endphp
+                    <div class="field">
+                        <label class="label" for="branch">Pilih cabang Mrs. Shoe &amp; Bag</label>
+                        <select class="input" id="branch" name="branch" required @error('branch') aria-invalid="true" @enderror>
+                            @foreach ($branches as $key => $b)
+                                <option value="{{ $key }}" @selected($selectedBranch === $key)>{{ $b['name'] }}</option>
+                            @endforeach
+                        </select>
+                        @error('branch')<span class="error">{{ $message }}</span>@enderror
+                    </div>
+                    <p class="mt-3 text-sm text-muted" id="branchAddress">{{ $currentBranch['address'] ?? config('laundry.store_address') }}</p>
+                    <p class="mt-2 text-sm">
+                        <a id="branchMap" class="font-bold underline decoration-peony-deep decoration-2 underline-offset-4" href="{{ $currentBranch['maps_url'] ?? config('laundry.store_maps_url') }}" target="_blank" rel="noopener noreferrer">Buka lokasi di Google Maps</a>
+                    </p>
                 </div>
                 <p class="note" id="quoteNote" hidden>Ada layanan dengan harga rentang atau tanya admin. Total ini perkiraan; toko akan mengonfirmasi harga final.</p>
             </aside>
@@ -123,6 +146,8 @@
 {
   // Booking bertahap: pilih barang, treatment, treatment tambahan, ringkasan, lalu bayar QRIS.
   const CATALOG = @json($catalog);
+  const BRANCHES = @json(config('laundry.branches', []));
+  const ON_SITE_CATS = @json(config('laundry.on_site_categories', ['rumah']));
   const EXPRESS = {{ config('laundry.express_multiplier') }}, ON_SITE = {{ config('laundry.on_site_fee') }};
   const $ = (id) => document.getElementById(id);
   const rp = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
@@ -184,6 +209,21 @@
       : '<p class="well text-muted">Tidak ada treatment tambahan untuk barang ini. Lanjut ke ringkasan.</p>';
   }
 
+  function syncOnSite() {
+    const hasHomeItem = cart.some((it) => ON_SITE_CATS.includes(byId[it.serviceId].cat.key));
+    $('onSiteWrap').hidden = !hasHomeItem;
+    if (!hasHomeItem) $('onSite').checked = false;
+    $('branchHeading').textContent = $('onSite').checked ? 'Cabang penanganan Home Service' : 'Antar barang ke';
+  }
+
+  function syncBranch() {
+    const b = BRANCHES[$('branch').value];
+    if (!b) return;
+    $('branchAddress').textContent = b.address;
+    $('branchMap').href = b.maps_url || '#';
+    $('branchMap').hidden = !b.maps_url;
+  }
+
   function renderCart() {
     $('cart').innerHTML = cart.length ? cart.map((it, i) => {
       const s = byId[it.serviceId];
@@ -193,6 +233,7 @@
         + `<button type="button" class="btn-text btn-danger text-sm" data-remove="${i}">Hapus</button></div><p class="num font-bold whitespace-nowrap">${rp(lineTotal(it))}</p></li>`;
     }).join('') : '<li class="well text-muted">Belum ada barang. Tambah barang untuk mulai.</li>';
     $('quoteNote').hidden = !cart.some(isQuote);
+    syncOnSite();
   }
 
   function total() {
@@ -242,7 +283,10 @@
   });
   $('itemQty').addEventListener('change', () => { if (qtyValid()) unit(); bar(); });
   $('addons').addEventListener('change', () => { draft.addons = [...document.querySelectorAll('#addons input:checked')].map((x) => Number(x.value)); bar(); });
-  ['isExpress', 'onSite'].forEach((id) => $(id).addEventListener('change', bar));
+  ['speedRegular', 'isExpress'].forEach((id) => $(id).addEventListener('change', bar));
+  $('onSite').addEventListener('change', () => { syncOnSite(); bar(); });
+  $('branch').addEventListener('change', syncBranch);
+  syncBranch();
 
   $('next').addEventListener('click', () => {
     if (step === 1 && cart.length) return show(4);

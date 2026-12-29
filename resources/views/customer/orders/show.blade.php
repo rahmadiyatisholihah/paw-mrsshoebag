@@ -40,7 +40,8 @@
                 <div class="flex justify-between gap-3"><dt class="text-muted">Status</dt><dd>@include('partials.payment-badge', ['order' => $order])</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-muted">Metode</dt><dd class="font-bold">QRIS</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-muted">Perkiraan selesai</dt><dd class="text-right font-bold">{{ $order->estimated_done?->translatedFormat('j F Y') ?? 'Menunggu toko' }}</dd></div>
-                @if ($order->is_express)<div class="flex justify-between gap-3"><dt class="text-muted">Layanan</dt><dd class="font-bold">Express</dd></div>@endif
+                <div class="flex justify-between gap-3"><dt class="text-muted">Kecepatan</dt><dd class="font-bold">{{ $order->is_express ? 'Express' : 'Reguler' }}</dd></div>
+                @if ($order->on_site)<div class="flex justify-between gap-3"><dt class="text-muted">Layanan</dt><dd class="font-bold">Home Service</dd></div>@endif
             </dl>
             <div class="mt-4">
                 @if ($order->canPay())
@@ -58,7 +59,14 @@
             <dl class="grid gap-3 text-sm">
                 <div><dt class="text-muted">Email</dt><dd class="font-bold break-all">{{ $order->email ?? 'Tidak diisi' }}</dd></div>
                 <div><dt class="text-muted">WhatsApp</dt><dd class="font-bold">+{{ $order->whatsapp }}</dd></div>
-                <div><dt class="text-muted">Antar ke</dt><dd class="font-bold">{{ config('laundry.store_name') }}</dd></div>
+                <div>
+                    <dt class="text-muted">{{ $order->on_site ? 'Cabang penanganan' : 'Antar ke' }}</dt>
+                    <dd class="font-bold">{{ $order->branchName() }}</dd>
+                    <dd class="mt-1 text-xs text-muted">{{ $order->branchAddress() }}</dd>
+                    @if ($order->branchMapsUrl())
+                        <dd class="mt-1"><a class="text-xs font-bold underline decoration-peony-deep decoration-2 underline-offset-4" href="{{ $order->branchMapsUrl() }}" target="_blank" rel="noopener noreferrer">Buka di Google Maps</a></dd>
+                    @endif
+                </div>
             </dl>
             <div class="mt-4 grid gap-2">
                 <a class="btn-quiet" href="{{ $adminWaLink }}" target="_blank" rel="noopener noreferrer">Chat toko di WhatsApp</a>

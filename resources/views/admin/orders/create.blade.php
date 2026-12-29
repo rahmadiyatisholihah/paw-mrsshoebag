@@ -29,6 +29,16 @@
                     <input class="input" id="email" name="email" type="email" maxlength="150" value="{{ old('email') }}" @error('email') aria-invalid="true" @enderror>
                     @error('email')<span class="error">{{ $message }}</span>@else<span class="help">Boleh dikosongkan</span>@enderror
                 </div>
+                <div class="field sm:col-span-2">
+                    <label class="label" for="branch">Cabang</label>
+                    @php $selectedBranch = old('branch', config('laundry.default_branch', 'minangkabau')); @endphp
+                    <select class="input" id="branch" name="branch" required @error('branch') aria-invalid="true" @enderror>
+                        @foreach (config('laundry.branches', []) as $key => $b)
+                            <option value="{{ $key }}" @selected($selectedBranch === $key)>{{ $b['name'] }}</option>
+                        @endforeach
+                    </select>
+                    @error('branch')<span class="error">{{ $message }}</span>@enderror
+                </div>
             </div>
         </section>
 
@@ -51,8 +61,14 @@
             <h2 id="opt" class="card-title">Pengerjaan</h2>
             {{-- Saat form dimuat ulang karena error, pakai pilihan terakhir staf. Pertama kali dibuka: tercentang. --}}
             <label class="check"><input type="checkbox" name="items_received" value="1" @checked(old('_token') ? old('items_received') : true)><span><strong>Barang sudah diterima</strong> di toko</span></label>
-            <label class="check"><input type="checkbox" id="isExpress" name="is_express" value="1" @checked(old('is_express'))><span><strong>Express</strong>, 2x harga</span></label>
-            <label class="check"><input type="checkbox" id="onSite" name="on_site" value="1" @checked(old('on_site'))><span><strong>Dikerjakan di tempat</strong>, tambah @rupiah(config('laundry.on_site_fee'))</span></label>
+            <div class="mt-3 grid gap-2 border-t border-rule pt-3">
+                <label class="check"><input type="radio" id="speedRegular" name="is_express" value="0" @checked(! old('is_express'))><span><strong>Reguler</strong>, estimasi standar</span></label>
+                <label class="check"><input type="radio" id="isExpress" name="is_express" value="1" @checked(old('is_express'))><span><strong>Express</strong>, 2x harga</span></label>
+            </div>
+            <div id="onSiteWrap" class="mt-3 border-t border-rule pt-3" hidden>
+                <label class="check"><input type="checkbox" id="onSite" name="on_site" value="1" @checked(old('on_site'))><span><strong>Home Service</strong> (furnitur &amp; rumah), tambah @rupiah(config('laundry.on_site_fee'))</span></label>
+                @error('on_site')<span class="error mt-1 block">{{ $message }}</span>@enderror
+            </div>
         </section>
 
         <section class="well" aria-labelledby="pay">
@@ -114,6 +130,7 @@
 {
   // Total di layar hanya perkiraan. Harga yang disimpan selalu dihitung ulang di server (BookingService).
   const CATALOG = @json($catalog);
+  const ON_SITE_CATS = @json(config('laundry.on_site_categories', ['rumah']));
   const EXPRESS = {{ config('laundry.express_multiplier') }}, ON_SITE = {{ config('laundry.on_site_fee') }};
   const $ = (id) => document.getElementById(id);
   const rp = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
@@ -154,16 +171,20 @@
   function refresh() {
     let items = 0;
     let quote = false;
+    let hasHomeItem = false;
     const rows = [...$('rows').children];
     rows.forEach((row) => {
       const s = byId[part(row, 'service_id').value];
       const addons = [...row.querySelectorAll('[data-addons] input:checked')].map((x) => byId[x.value]);
       const line = s ? (s.price + addons.reduce((t, a) => t + a.price, 0)) * cleanQty(s, part(row, 'qty').value) : 0;
       quote = quote || Boolean(s && s.quote) || addons.some((a) => a.quote);
+      hasHomeItem = hasHomeItem || Boolean(s && ON_SITE_CATS.includes(s.cat.key));
       items += line;
       row.querySelector('[data-line]').textContent = rp(line);
       row.querySelector('[data-remove]').hidden = rows.length === 1; // minimal satu barang
     });
+    $('onSiteWrap').hidden = !hasHomeItem;
+    if (!hasHomeItem) $('onSite').checked = false;
     $('finalField').hidden = !quote;
     $('total_final').disabled = !quote;
     const sum = ($('isExpress').checked ? items * EXPRESS : items) + ($('onSite').checked ? ON_SITE : 0);

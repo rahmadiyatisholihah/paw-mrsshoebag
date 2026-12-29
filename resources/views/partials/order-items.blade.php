@@ -19,7 +19,7 @@
                 <tr><td colspan="3">Express, 2x harga</td><td class="num text-right">+ @rupiah($order->itemsTotal() * (config('laundry.express_multiplier') - 1))</td></tr>
             @endif
             @if ($order->on_site)
-                <tr><td colspan="3">Dikerjakan di tempat</td><td class="num text-right">+ @rupiah(config('laundry.on_site_fee'))</td></tr>
+                <tr><td colspan="3">Home Service (dikerjakan di lokasi)</td><td class="num text-right">+ @rupiah(config('laundry.on_site_fee'))</td></tr>
             @endif
             <tr class="text-base font-bold"><td colspan="3" class="border-t-2 border-ink pt-3">Total</td><td class="num border-t-2 border-ink pt-3 text-right">@rupiah($order->total)</td></tr>
         </tfoot>

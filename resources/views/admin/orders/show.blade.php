@@ -141,8 +141,9 @@
                 <div><dt class="text-muted">Nama</dt><dd class="font-bold">{{ $order->customer_name }}</dd></div>
                 <div><dt class="text-muted">Email</dt><dd class="font-bold break-all">{{ $order->email ?? 'Tidak diisi' }}</dd></div>
                 <div><dt class="text-muted">WhatsApp</dt><dd class="font-bold">+{{ $order->whatsapp }}</dd></div>
-                @if ($order->is_express)<div><dt class="text-muted">Layanan</dt><dd class="font-bold">Express</dd></div>@endif
-                @if ($order->on_site)<div><dt class="text-muted">Pengerjaan</dt><dd class="font-bold">Di tempat</dd></div>@endif
+                <div><dt class="text-muted">Cabang</dt><dd class="font-bold">{{ $order->branchName() }}</dd></div>
+                <div><dt class="text-muted">Kecepatan</dt><dd class="font-bold">{{ $order->is_express ? 'Express' : 'Reguler' }}</dd></div>
+                @if ($order->on_site)<div><dt class="text-muted">Pengerjaan</dt><dd class="font-bold">Home Service (di lokasi)</dd></div>@endif
             </dl>
             <div class="mt-4 grid gap-2">
                 <a class="btn-quiet" href="{{ $waLink }}" target="_blank" rel="noopener">Kirim konfirmasi WhatsApp</a>

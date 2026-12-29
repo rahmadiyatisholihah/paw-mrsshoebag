@@ -47,6 +47,7 @@ class Order extends Model
 
     // Nilai awal pesanan baru (sama dengan default di migration, supaya langsung terbaca di model).
     protected $attributes = [
+        'branch' => 'minangkabau',
         'status' => 'menunggu_konfirmasi',
         'payment_status' => 'belum_bayar',
         'payment_method' => 'qris',
@@ -55,7 +56,7 @@ class Order extends Model
     ];
 
     protected $fillable = [
-        'code', 'user_id', 'created_by', 'access_token', 'customer_name', 'email', 'whatsapp', 'notes', 'is_express', 'on_site', 'items_received', 'status', 'total', 'needs_quote', 'payment_status', 'payment_method', 'payment_proof', 'paid_at', 'estimated_done', 'stock_used_at', 'admin_note',
+        'code', 'user_id', 'created_by', 'access_token', 'customer_name', 'email', 'whatsapp', 'branch', 'notes', 'is_express', 'on_site', 'items_received', 'status', 'total', 'needs_quote', 'payment_status', 'payment_method', 'payment_proof', 'paid_at', 'estimated_done', 'stock_used_at', 'admin_note',
     ];
 
     protected function casts(): array
@@ -96,6 +97,41 @@ class Order extends Model
     public function link(string $page = 'show'): string
     {
         return route('customer.orders.' . $page, ['order' => $this, 't' => $this->access_token]);
+    }
+
+    // Detail cabang tujuan pengantaran barang (fallback ke cabang default).
+    public function branchInfo(): array
+    {
+        $branches = config('laundry.branches', []);
+        $defaultKey = config('laundry.default_branch', 'minangkabau');
+        $key = $this->branch && isset($branches[$this->branch]) ? $this->branch : $defaultKey;
+
+        return $branches[$key] ?? [
+            'name' => config('laundry.store_name'),
+            'address' => config('laundry.store_address'),
+            'maps_url' => config('laundry.store_maps_url'),
+            'whatsapp' => config('laundry.admin_whatsapp'),
+        ];
+    }
+
+    public function branchName(): string
+    {
+        return $this->branchInfo()['name'];
+    }
+
+    public function branchAddress(): string
+    {
+        return $this->branchInfo()['address'];
+    }
+
+    public function branchMapsUrl(): ?string
+    {
+        return $this->branchInfo()['maps_url'] ?? null;
+    }
+
+    public function branchWhatsApp(): string
+    {
+        return $this->branchInfo()['whatsapp'] ?? config('laundry.admin_whatsapp');
     }
 
     public function user(): BelongsTo
