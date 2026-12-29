@@ -81,7 +81,7 @@ class BookingDanLaporanTest extends TestCase
         $this->assertSame('inv_xendit_001', $order->xendit_invoice_id);
         $this->assertSame('belum_bayar', $order->payment_status);
 
-        // Webhook PAID dari Xendit otomatis mengubah status menjadi Lunas.
+        // Webhook PAID dari Xendit (timestamp UTC berakhiran Z) otomatis dikonversi ke WIB (UTC+7).
         $this->postJson(route('webhooks.xendit'), [
             'id' => 'inv_xendit_001',
             'external_id' => $order->code,
@@ -89,7 +89,7 @@ class BookingDanLaporanTest extends TestCase
             'amount' => $order->total,
             'paid_amount' => $order->total,
             'payment_channel' => 'QRIS',
-            'paid_at' => now()->toIso8601String(),
+            'paid_at' => '2026-12-29T13:09:00.000Z',
         ], ['x-callback-token' => 'webhook_secret_token_test'])->assertOk()->assertJson(['status' => 'paid']);
 
         $order->refresh();
@@ -97,6 +97,7 @@ class BookingDanLaporanTest extends TestCase
         $this->assertSame('xendit', $order->payment_method);
         $this->assertSame('QRIS', $order->xendit_payment_channel);
         $this->assertNotNull($order->paid_at);
+        $this->assertSame('2026-12-29 20:09', $order->paid_at->format('Y-m-d H:i'));
     }
 
     public function test_sinkronisasi_xendit_saat_redirect_kembali_dan_regenerasi_saat_nominal_berubah(): void

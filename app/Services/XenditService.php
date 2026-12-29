@@ -346,7 +346,10 @@ class XenditService
             $paidAt = now();
             if (! empty($payload['paid_at'])) {
                 try {
-                    $paidAt = Carbon::parse((string) $payload['paid_at']);
+                    // Xendit mengirim timestamp ISO-8601 dalam UTC (Z); konversi ke zona waktu aplikasi (WIB)
+                    // sebelum disimpan ke kolom DATETIME agar konsisten dengan created_at.
+                    $paidAt = Carbon::parse((string) $payload['paid_at'])
+                        ->setTimezone(config('app.timezone', 'Asia/Jakarta'));
                 } catch (\Throwable) {
                     $paidAt = now();
                 }
