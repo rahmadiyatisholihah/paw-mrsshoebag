@@ -55,6 +55,7 @@
 
     {{-- 4. Ringkasan, Express / di tempat, kontak --}}
     <section data-screen="4" hidden>
+        <p class="mb-2 text-sm" id="backToStep3Wrap"><button type="button" class="btn-text" id="backToStep3">Kembali ke tambahan</button></p>
         <h2 class="mb-6 text-2xl">Ringkasan booking</h2>
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
             <div class="grid gap-6">
@@ -156,6 +157,9 @@
   const byId = {};
   CATALOG.forEach((c) => [...c.treatments, ...c.addons].forEach((s) => { byId[s.id] = { ...s, cat: c }; }));
 
+  const STORAGE_KEY = 'msb_booking_draft_v1';
+  const HAS_OLD_INPUT = @json(session()->hasOldInput());
+
   // Isi ulang keranjang dari input lama kalau validasi server gagal.
   let cart = (@json(old('items', [])) || []).filter((r) => byId[r.service_id]).map((r) => ({
     serviceId: Number(r.service_id), itemName: r.item_name, qty: Number(r.qty) || 1, addons: (r.addons || []).map(Number).filter((a) => byId[a]),
@@ -168,7 +172,96 @@
   const lineTotal = (it) => (byId[it.serviceId].price + it.addons.reduce((t, a) => t + byId[a].price, 0)) * cleanQty(byId[it.serviceId], it.qty);
   const isQuote = (it) => byId[it.serviceId].quote || it.addons.some((a) => byId[a].quote);
 
-  function show(n) {
+  function saveProgress() {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+        step,
+        cart,
+        draft: draft ? { catKey: draft.cat.key, serviceId: draft.serviceId, itemName: draft.itemName, qty: draft.qty, addons: draft.addons } : null,
+        customer_name: $('cName').value,
+        email: $('cEmail').value,
+        whatsapp: $('cWa').value,
+        notes: $('notes').value,
+        is_express: $('isExpress').checked,
+        on_site: $('onSite').checked,
+        branch: $('branch').value,
+      }));
+    } catch {}
+  }
+
+  function restoreProgress() {
+    if (HAS_OLD_INPUT) return null;
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved.cart)) {
+        cart = saved.cart.filter((r) => byId[r.serviceId]).map((r) => ({
+          serviceId: Number(r.serviceId),
+          itemName: String(r.itemName || ''),
+          qty: Number(r.qty) || 1,
+          addons: (r.addons || []).map(Number).filter((a) => byId[a]),
+        }));
+      }
+      if (saved.draft && saved.draft.catKey) {
+        const cat = CATALOG.find((c) => c.key === saved.draft.catKey);
+        if (cat) {
+          const validService = byId[saved.draft.serviceId] ? Number(saved.draft.serviceId) : null;
+          draft = {
+            cat,
+            serviceId: validService,
+            itemName: String(saved.draft.itemName || ''),
+            qty: Number(saved.draft.qty) || 1,
+            addons: (saved.draft.addons || []).map(Number).filter((a) => byId[a]),
+          };
+        }
+      }
+      if (saved.customer_name && !$('cName').value) $('cName').value = saved.customer_name;
+      if (saved.email && !$('cEmail').value) $('cEmail').value = saved.email;
+      if (saved.whatsapp && !$('cWa').value) $('cWa').value = saved.whatsapp;
+      if (saved.notes && !$('notes').value) $('notes').value = saved.notes;
+      if (typeof saved.is_express === 'boolean') {
+        $('isExpress').checked = saved.is_express;
+        $('speedRegular').checked = !saved.is_express;
+      }
+      if (typeof saved.on_site === 'boolean') $('onSite').checked = saved.on_site;
+      if (saved.branch && BRANCHES[saved.branch]) $('branch').value = saved.branch;
+      return Number(saved.step) || 1;
+    } catch {
+      return null;
+    }
+  }
+
+  function restoreLastItemToDraft() {
+    if (!draft && cart.length) {
+      const last = cart.pop();
+      const s = byId[last.serviceId];
+      if (s) {
+        draft = { cat: s.cat, serviceId: last.serviceId, itemName: last.itemName, qty: last.qty, addons: [...last.addons] };
+      }
+    }
+  }
+
+  function commitDraft() {
+    if (draft && draft.serviceId && draft.itemName.trim()) {
+      cart.push({
+        serviceId: draft.serviceId,
+        itemName: draft.itemName.trim(),
+        qty: cleanQty(byId[draft.serviceId], draft.qty),
+        addons: [...draft.addons],
+      });
+      draft = null;
+    }
+  }
+
+  function show(n, pushHistory = true) {
+    if ((n === 2 || n === 3) && !draft) {
+      restoreLastItemToDraft();
+      if (!draft) n = 1;
+    }
+    if (n === 3 && (!draft || !draft.serviceId)) n = draft ? 2 : 1;
+
+    const changed = step !== n;
     step = n;
     document.querySelectorAll('[data-screen]').forEach((s) => { s.hidden = Number(s.dataset.screen) !== n; });
     document.querySelectorAll('#steps li').forEach((li, i) => { li.className = i + 1 < n ? 'done' : i + 1 === n ? 'now' : ''; });
@@ -177,6 +270,10 @@
     if (n === 3) renderAddons();
     if (n === 4) renderCart();
     bar();
+    saveProgress();
+    if (pushHistory && changed) {
+      try { history.pushState({ bookingStep: n }, ''); } catch {}
+    }
     window.scrollTo({ top: 0 });
   }
 
@@ -233,6 +330,7 @@
         + `<button type="button" class="btn-text btn-danger text-sm" data-remove="${i}">Hapus</button></div><p class="num font-bold whitespace-nowrap">${rp(lineTotal(it))}</p></li>`;
     }).join('') : '<li class="well text-muted">Belum ada barang. Tambah barang untuk mulai.</li>';
     $('quoteNote').hidden = !cart.some(isQuote);
+    $('backToStep3Wrap').hidden = !cart.length;
     syncOnSite();
   }
 
@@ -252,23 +350,31 @@
     b.disabled = (step === 1 && !cart.length) || (step === 4 && !cart.length);
   }
 
-  function start(key) {
+  function start(key, pushHistory = true) {
     const cat = CATALOG.find((c) => c.key === key);
     if (!cat) return;
     draft = { cat, serviceId: null, itemName: '', qty: 1, addons: [] };
-    show(2);
+    show(2, pushHistory);
   }
 
   $('bookingForm').addEventListener('click', (e) => {
     const c = e.target.closest('[data-cat]');
-    if (c) return start(c.dataset.cat);
+    if (c) return start(c.dataset.cat, true);
     const g = e.target.closest('[data-go]');
-    if (g) return show(Number(g.dataset.go));
+    if (g) {
+      const target = Number(g.dataset.go);
+      if (target === 1) draft = null;
+      return show(target, true);
+    }
     const r = e.target.closest('[data-remove]');
-    if (r) { cart.splice(Number(r.dataset.remove), 1); renderCart(); bar(); }
+    if (r) { cart.splice(Number(r.dataset.remove), 1); renderCart(); bar(); saveProgress(); }
   });
-  $('treatments').addEventListener('change', (e) => { draft.serviceId = Number(e.target.value); draft.addons = []; unit(); bar(); });
-  $('itemName').addEventListener('input', (e) => { draft.itemName = e.target.value; $('itemName').removeAttribute('aria-invalid'); $('itemHelp').textContent = ''; });
+  $('backToStep3').addEventListener('click', () => {
+    restoreLastItemToDraft();
+    show(draft ? 3 : 1, true);
+  });
+  $('treatments').addEventListener('change', (e) => { draft.serviceId = Number(e.target.value); draft.addons = []; unit(); bar(); saveProgress(); });
+  $('itemName').addEventListener('input', (e) => { draft.itemName = e.target.value; $('itemName').removeAttribute('aria-invalid'); $('itemHelp').textContent = ''; saveProgress(); });
   $('itemQty').addEventListener('input', (e) => {
     const raw = Number(e.target.value);
     if (e.target.validity.rangeOverflow) {
@@ -280,26 +386,44 @@
       draft.qty = raw || 1;
     }
     bar();
+    saveProgress();
   });
-  $('itemQty').addEventListener('change', () => { if (qtyValid()) unit(); bar(); });
-  $('addons').addEventListener('change', () => { draft.addons = [...document.querySelectorAll('#addons input:checked')].map((x) => Number(x.value)); bar(); });
-  ['speedRegular', 'isExpress'].forEach((id) => $(id).addEventListener('change', bar));
-  $('onSite').addEventListener('change', () => { syncOnSite(); bar(); });
-  $('branch').addEventListener('change', syncBranch);
-  syncBranch();
+  $('itemQty').addEventListener('change', () => { if (qtyValid()) unit(); bar(); saveProgress(); });
+  $('addons').addEventListener('change', () => { draft.addons = [...document.querySelectorAll('#addons input:checked')].map((x) => Number(x.value)); bar(); saveProgress(); });
+  ['speedRegular', 'isExpress'].forEach((id) => $(id).addEventListener('change', () => { bar(); saveProgress(); }));
+  $('onSite').addEventListener('change', () => { syncOnSite(); bar(); saveProgress(); });
+  $('branch').addEventListener('change', () => { syncBranch(); saveProgress(); });
+  ['cName', 'cEmail', 'cWa', 'notes'].forEach((id) => $(id).addEventListener('input', saveProgress));
+
+  window.addEventListener('popstate', (e) => {
+    const target = Number(e.state && e.state.bookingStep);
+    if (!target || target < 1 || target > 4) return;
+    if (target === 4) {
+      commitDraft();
+      return show(cart.length ? 4 : 1, false);
+    }
+    if (target === 3) {
+      restoreLastItemToDraft();
+      return show(draft && draft.serviceId ? 3 : 1, false);
+    }
+    if (target === 2) {
+      restoreLastItemToDraft();
+      return show(draft ? 2 : 1, false);
+    }
+    show(1, false);
+  });
 
   $('next').addEventListener('click', () => {
-    if (step === 1 && cart.length) return show(4);
+    if (step === 1 && cart.length) return show(4, true);
     if (step === 2) {
       if (!draft.serviceId) { $('itemHelp').textContent = 'Pilih salah satu treatment di atas.'; return; }
       if (!draft.itemName.trim()) { $('itemName').setAttribute('aria-invalid', 'true'); $('itemHelp').textContent = 'Isi nama atau merek barang.'; $('itemName').focus(); return; }
       if (!$('itemQty').reportValidity()) return;
-      return show(3);
+      return show(3, true);
     }
     if (step === 3) {
-      cart.push({ serviceId: draft.serviceId, itemName: draft.itemName.trim(), qty: cleanQty(byId[draft.serviceId], draft.qty), addons: draft.addons });
-      draft = null;
-      return show(4);
+      commitDraft();
+      return show(4, true);
     }
     if (step === 4 && $('bookingForm').reportValidity()) {
       // Keranjang dikirim ke server sebagai items[i][service_id], items[i][item_name], items[i][qty], items[i][addons][].
@@ -307,14 +431,33 @@
         + `<input type="hidden" name="items[${i}][item_name]" value="${esc(it.itemName)}">`
         + `<input type="hidden" name="items[${i}][qty]" value="${it.qty}">`
         + it.addons.map((a) => `<input type="hidden" name="items[${i}][addons][]" value="${a}">`).join('')).join('');
+      saveProgress();
       $('next').disabled = true;
       $('next').textContent = 'Memproses booking';
       $('bookingForm').submit();
     }
   });
 
+  const savedStep = restoreProgress();
+  syncBranch();
   const k = new URLSearchParams(location.search).get('kategori');
-  if (cart.length) show(4); else if (k) start(k); else bar();
+  try { history.replaceState({ bookingStep: 1 }, ''); } catch {}
+
+  if (HAS_OLD_INPUT && cart.length) {
+    show(4, true);
+  } else if (k && CATALOG.some((c) => c.key === k)) {
+    start(k, true);
+  } else if (savedStep === 4 && cart.length) {
+    try { history.pushState({ bookingStep: 2 }, ''); history.pushState({ bookingStep: 3 }, ''); } catch {}
+    show(4, true);
+  } else if (savedStep === 3 && draft && draft.serviceId) {
+    try { history.pushState({ bookingStep: 2 }, ''); } catch {}
+    show(3, true);
+  } else if (savedStep === 2 && draft) {
+    show(2, true);
+  } else {
+    show(1, false);
+  }
 }
 </script>
 @endpush

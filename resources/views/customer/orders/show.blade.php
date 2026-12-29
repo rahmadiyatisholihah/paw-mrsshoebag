@@ -81,3 +81,9 @@
     </aside>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+  try { sessionStorage.removeItem('msb_booking_draft_v1'); } catch {}
+</script>
+@endpush

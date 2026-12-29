@@ -54,6 +54,9 @@
 @push('scripts')
 <script>
 {
+  // Booking sudah berhasil tersimpan di server, bersihkan draf sementara di browser.
+  try { sessionStorage.removeItem('msb_booking_draft_v1'); } catch {}
+
   // File yang terlalu besar ditahan di sini, sebelum customer menunggu upload. Server tetap memeriksa ulang.
   const MAX_MB = {{ config('laundry.proof_max_mb') }};
   const proof = document.getElementById('proof');
