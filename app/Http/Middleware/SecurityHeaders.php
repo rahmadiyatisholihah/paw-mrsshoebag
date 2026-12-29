@@ -26,7 +26,7 @@ class SecurityHeaders
 
         $response->headers->set(
             'Content-Security-Policy',
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; form-action 'self'; frame-ancestors 'none'; base-uri 'self'"
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; form-action 'self' https://*.xendit.co; frame-ancestors 'none'; base-uri 'self'"
         );
 
         // Cegah browser/proxy menyimpan salinan cache disk untuk halaman privat & data pesanan.

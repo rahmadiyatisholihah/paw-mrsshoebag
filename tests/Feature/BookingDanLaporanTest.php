@@ -7,10 +7,9 @@ use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 // Alur transaksi inti (booking -> konfirmasi -> verifikasi bayar), perhitungan otomatis, dan laporan.
@@ -54,19 +53,101 @@ class BookingDanLaporanTest extends TestCase
         $this->get($order->link('show'))->assertOk();
     }
 
-    public function test_bukti_bayar_maksimal_10_mb(): void
+    public function test_pembayaran_xendit_membuat_invoice_dan_webhook_menandai_lunas(): void
     {
+        Mail::fake();
+        config([
+            'services.xendit.secret_key' => 'xnd_development_test_key',
+            'services.xendit.webhook_token' => 'webhook_secret_token_test',
+            'services.xendit.base_url' => 'https://api.xendit.co',
+        ]);
+
         $order = Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->firstOrFail();
-        $gambar = fn (int $kb) => UploadedFile::fake()->image('bukti.png')->size($kb);
 
-        $this->post($order->link('upload-proof'), ['payment_proof' => $gambar(10 * 1024 + 1)])
-            ->assertSessionHasErrors(['payment_proof' => 'Ukuran gambar maksimal 10 MB.']);
-        $this->assertSame('belum_bayar', $order->fresh()->payment_status);
+        Http::fake([
+            'https://api.xendit.co/v2/invoices' => Http::response([
+                'id' => 'inv_xendit_001',
+                'external_id' => $order->code,
+                'status' => 'PENDING',
+                'amount' => $order->total,
+                'invoice_url' => 'https://checkout-staging.xendit.co/web/inv_xendit_001',
+            ], 200),
+        ]);
 
-        $this->post($order->link('upload-proof'), ['payment_proof' => $gambar(10 * 1024)])->assertSessionHasNoErrors();
+        $this->post($order->link('pay-xendit'))
+            ->assertRedirect('https://checkout-staging.xendit.co/web/inv_xendit_001');
+
         $order->refresh();
-        $this->assertSame('menunggu_verifikasi', $order->payment_status);
-        $this->assertStringStartsWith('data:image/jpeg;base64,', (string) $order->payment_proof);
+        $this->assertSame('inv_xendit_001', $order->xendit_invoice_id);
+        $this->assertSame('belum_bayar', $order->payment_status);
+
+        // Webhook PAID dari Xendit otomatis mengubah status menjadi Lunas.
+        $this->postJson(route('webhooks.xendit'), [
+            'id' => 'inv_xendit_001',
+            'external_id' => $order->code,
+            'status' => 'PAID',
+            'amount' => $order->total,
+            'paid_amount' => $order->total,
+            'payment_channel' => 'QRIS',
+            'paid_at' => now()->toIso8601String(),
+        ], ['x-callback-token' => 'webhook_secret_token_test'])->assertOk()->assertJson(['status' => 'paid']);
+
+        $order->refresh();
+        $this->assertSame('lunas', $order->payment_status);
+        $this->assertSame('xendit', $order->payment_method);
+        $this->assertSame('QRIS', $order->xendit_payment_channel);
+        $this->assertNotNull($order->paid_at);
+    }
+
+    public function test_sinkronisasi_xendit_saat_redirect_kembali_dan_regenerasi_saat_nominal_berubah(): void
+    {
+        Mail::fake();
+        config([
+            'services.xendit.secret_key' => 'xnd_development_sync_key',
+            'services.xendit.base_url' => 'https://api.xendit.co',
+        ]);
+
+        $order = Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->firstOrFail();
+
+        // Buat invoice pertama lalu ubah nominal di admin -> invoice baru wajib dibuat dengan nominal terbaru
+        $order->update([
+            'xendit_invoice_id' => 'inv_old_amount',
+            'xendit_external_id' => $order->code,
+            'xendit_invoice_url' => 'https://checkout-staging.xendit.co/web/inv_old_amount',
+            'xendit_invoice_amount' => $order->total - 10000,
+        ]);
+
+        Http::fake([
+            'https://api.xendit.co/v2/invoices' => Http::response([
+                'id' => 'inv_new_amount',
+                'external_id' => $order->code . '-new',
+                'status' => 'PENDING',
+                'amount' => $order->total,
+                'invoice_url' => 'https://checkout-staging.xendit.co/web/inv_new_amount',
+            ], 200),
+            'https://api.xendit.co/v2/invoices/inv_new_amount' => Http::response([
+                'id' => 'inv_new_amount',
+                'external_id' => $order->code . '-new',
+                'status' => 'PAID',
+                'amount' => $order->total,
+                'paid_amount' => $order->total,
+                'payment_channel' => 'QRIS',
+                'paid_at' => now()->toIso8601String(),
+            ], 200),
+        ]);
+
+        $this->post($order->link('pay-xendit'))
+            ->assertRedirect('https://checkout-staging.xendit.co/web/inv_new_amount');
+
+        $this->assertSame('inv_new_amount', $order->fresh()->xendit_invoice_id);
+
+        // Redirect balik dari Xendit langsung sinkronisasi server-to-server -> Lunas
+        $this->get($order->link('show') . '&payment=success')
+            ->assertOk()
+            ->assertSee('Pembayaran berhasil diterima!')
+            ->assertSee('Xendit (QRIS)');
+
+        $this->assertSame('lunas', $order->fresh()->payment_status);
     }
 
     // PHP harus menerima file yang lebih besar dari batas aplikasi, supaya pesan errornya dari aplikasi.
@@ -83,19 +164,20 @@ class BookingDanLaporanTest extends TestCase
         $this->assertGreaterThan((int) $upload, (int) $post);
     }
 
-    public function test_staf_mengonfirmasi_dan_memverifikasi_pembayaran(): void
+    public function test_staf_mengonfirmasi_dan_menandai_lunas_pembayaran(): void
     {
         Mail::fake();
         $this->actingAs(User::where('role', 'staf')->first());
         $order = Order::where('status', 'menunggu_konfirmasi')->firstOrFail();
-        $order->update(['payment_status' => 'menunggu_verifikasi']); // customer sudah upload bukti bayar
+        $order->update(['payment_status' => 'belum_bayar']);
 
         $this->post(route('admin.orders.confirm', $order))->assertRedirect();
-        $this->post(route('admin.orders.verify-payment', $order), ['action' => 'terima'])->assertRedirect();
+        $this->post(route('admin.orders.verify-payment', $order), ['action' => 'lunas_kasir'])->assertRedirect();
 
         $order->refresh();
         $this->assertSame('dikonfirmasi', $order->status);
         $this->assertSame('lunas', $order->payment_status);
+        $this->assertSame('kasir', $order->payment_method);
         $this->assertNotNull($order->paid_at);
     }
 

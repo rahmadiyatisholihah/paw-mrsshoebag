@@ -19,7 +19,7 @@ class DashboardController extends Controller
 
         $data = [
             'waitingOrders' => $countByStatus['menunggu_konfirmasi'] ?? 0,
-            'waitingPayments' => Order::where('payment_status', 'menunggu_verifikasi')->count(),
+            'unpaidOrders' => Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->count(),
             'inProgress' => $countByStatus['diproses'] ?? 0,
             'readyOrders' => $countByStatus['siap_diambil'] ?? 0,
             'countByStatus' => $countByStatus,

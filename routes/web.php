@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Customer;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\XenditWebhookController;
 use App\Http\Middleware\EnsureCustomer;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +26,11 @@ Route::get('/dashboard', function () {
     return redirect()->to(AuthController::homeFor(auth()->user()));
 })->middleware('auth')->name('dashboard');
 
+// ---------- Webhook Payment Gateway (Xendit) ----------
+Route::post('/webhooks/xendit', [XenditWebhookController::class, 'handle'])
+    ->middleware('throttle:xendit-webhook')
+    ->name('webhooks.xendit');
+
 // ---------- BOOKING (boleh tanpa login) ----------
 Route::middleware(EnsureCustomer::class)
     ->prefix('customer')->name('customer.')
@@ -33,7 +39,7 @@ Route::middleware(EnsureCustomer::class)
         Route::post('/orders', [Customer\OrderController::class, 'store'])->middleware('throttle:booking')->name('orders.store');
         Route::get('/orders/{order}', [Customer\OrderController::class, 'show'])->name('orders.show');
         Route::get('/orders/{order}/pay', [Customer\OrderController::class, 'pay'])->name('orders.pay');
-        Route::post('/orders/{order}/pay', [Customer\OrderController::class, 'uploadProof'])->middleware('throttle:upload-proof')->name('orders.upload-proof');
+        Route::post('/orders/{order}/pay/xendit', [Customer\OrderController::class, 'payWithXendit'])->middleware('throttle:payment-init')->name('orders.pay-xendit');
         Route::patch('/orders/{order}/cancel', [Customer\OrderController::class, 'cancel'])->name('orders.cancel');
     });
 

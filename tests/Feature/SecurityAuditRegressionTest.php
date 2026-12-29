@@ -8,8 +8,8 @@ use App\Models\Service;
 use App\Models\User;
 use App\Services\WhatsAppService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -160,13 +160,11 @@ class SecurityAuditRegressionTest extends TestCase
         $orderBudi = Order::where('user_id', $budi->id)->firstOrFail();
         $orderBudi->update(['status' => 'menunggu_konfirmasi', 'payment_status' => 'belum_bayar', 'needs_quote' => false, 'total' => 55000]);
 
-        // Sari tidak boleh membaca, membayar, upload bukti, atau membatalkan pesanan Budi
+        // Sari tidak boleh membaca, membayar, memulai Xendit, atau membatalkan pesanan Budi
         $this->actingAs($sari);
         $this->get(route('customer.orders.show', $orderBudi))->assertNotFound();
         $this->get(route('customer.orders.pay', $orderBudi))->assertNotFound();
-        $this->post(route('customer.orders.upload-proof', $orderBudi), [
-            'payment_proof' => UploadedFile::fake()->image('bukti.png'),
-        ])->assertNotFound();
+        $this->post(route('customer.orders.pay-xendit', $orderBudi))->assertNotFound();
         $this->patch(route('customer.orders.cancel', $orderBudi))->assertNotFound();
 
         // Tamu dengan token salah/kosong ditolak (404)
@@ -268,38 +266,99 @@ class SecurityAuditRegressionTest extends TestCase
         }
     }
 
-    // RISK-05 & RISK-06: file upload bukti bayar menolak file non-gambar / gambar palsu, tidak langsung lunas
-    public function test_risk05_dan_risk06_validasi_upload_bukti_bayar(): void
+    // RISK-05 & RISK-06: form upload bukti dihapus, diganti Xendit dengan verifikasi webhook, nominal, dan idempotency
+    public function test_risk05_dan_risk06_keamanan_payment_gateway_xendit_dan_webhook(): void
     {
+        config([
+            'services.xendit.secret_key' => 'xnd_development_audit_key',
+            'services.xendit.webhook_token' => 'audit_webhook_secret_token',
+            'services.xendit.base_url' => 'https://api.xendit.co',
+        ]);
+
         $order = Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->firstOrFail();
 
-        // HTML / SVG / fake JPG berisi teks ditolak
-        $this->post($order->link('upload-proof'), [
-            'payment_proof' => UploadedFile::fake()->create('evil.html', 10, 'text/html'),
-        ])->assertSessionHasErrors('payment_proof');
+        // Halaman bayar tidak lagi memuat form upload bukti bayar
+        $this->get($order->link('pay'))
+            ->assertOk()
+            ->assertSee('Bayar sekarang via Xendit')
+            ->assertDontSee('Upload bukti bayar');
 
-        $this->post($order->link('upload-proof'), [
-            'payment_proof' => UploadedFile::fake()->create('vector.svg', 10, 'image/svg+xml'),
-        ])->assertSessionHasErrors('payment_proof');
+        // Endpoint upload lama sudah tidak menerima POST
+        $this->post($order->link('pay'))->assertStatus(405);
 
-        $this->post($order->link('upload-proof'), [
-            'payment_proof' => UploadedFile::fake()->createWithContent('palsu.jpg', 'bukan gambar asli'),
-        ])->assertSessionHasErrors('payment_proof');
+        // Webhook tanpa token atau token salah wajib ditolak 401
+        $this->postJson(route('webhooks.xendit'), [
+            'id' => 'inv_fake_1',
+            'external_id' => $order->code,
+            'status' => 'PAID',
+            'paid_amount' => $order->total,
+        ])->assertStatus(401);
+
+        $this->postJson(route('webhooks.xendit'), [
+            'id' => 'inv_fake_1',
+            'external_id' => $order->code,
+            'status' => 'PAID',
+            'paid_amount' => $order->total,
+        ], ['x-callback-token' => 'token-salah'])->assertStatus(401);
 
         $this->assertSame('belum_bayar', $order->fresh()->payment_status);
 
-        // Gambar valid hanya mengubah status ke menunggu_verifikasi (bukan lunas)
-        $this->post($order->link('upload-proof'), [
-            'payment_proof' => UploadedFile::fake()->image('qris.jpg', 400, 400),
-        ])->assertSessionHasNoErrors();
+        // Payload "Test and Save" Xendit (token sah, order tidak ditemukan) balas 200 tanpa mengubah DB
+        $this->postJson(route('webhooks.xendit'), [
+            'id' => '5e0cb0bbf4d38b20d5421b72',
+            'external_id' => 'invoice_test_dashboard',
+            'status' => 'PAID',
+            'amount' => 10000,
+        ], ['x-callback-token' => 'audit_webhook_secret_token'])->assertOk()->assertJson(['status' => 'ignored']);
+
+        // Webhook dengan nominal tidak cocok ditolak 422 dan pesanan tetap belum_bayar
+        $this->postJson(route('webhooks.xendit'), [
+            'id' => 'inv_mismatch',
+            'external_id' => $order->code,
+            'status' => 'PAID',
+            'amount' => 1000,
+            'paid_amount' => 1000,
+        ], ['x-callback-token' => 'audit_webhook_secret_token'])->assertStatus(422);
+
+        $this->assertSame('belum_bayar', $order->fresh()->payment_status);
+
+        // Parameter URL ?payment=success tidak boleh menandai lunas jika API Xendit masih PENDING
+        $order->update(['xendit_invoice_id' => 'inv_pending_1']);
+        Http::fake([
+            'https://api.xendit.co/v2/invoices/inv_pending_1' => Http::response([
+                'id' => 'inv_pending_1',
+                'status' => 'PENDING',
+                'amount' => $order->total,
+            ], 200),
+        ]);
+        $this->get($order->link('show') . '&payment=success')->assertOk();
+        $this->assertSame('belum_bayar', $order->fresh()->payment_status);
+
+        // Webhook valid dengan nominal cocok mengubah status ke lunas secara atomik & idempotent
+        $validPayload = [
+            'id' => 'inv_pending_1',
+            'external_id' => $order->code,
+            'status' => 'PAID',
+            'amount' => $order->total,
+            'paid_amount' => $order->total,
+            'payment_channel' => 'BCA',
+        ];
+        $this->postJson(route('webhooks.xendit'), $validPayload, ['x-callback-token' => 'audit_webhook_secret_token'])
+            ->assertOk()->assertJson(['status' => 'paid']);
 
         $order->refresh();
-        $this->assertSame('menunggu_verifikasi', $order->payment_status);
-        $this->assertStringStartsWith('data:image/jpeg;base64,', (string) $order->payment_proof);
+        $this->assertSame('lunas', $order->payment_status);
+        $this->assertSame('BCA', $order->xendit_payment_channel);
+        Mail::assertSentCount(1);
 
-        // Customer tidak bisa memverifikasi pembayarannya sendiri
+        // Replay webhook duplikat tidak boleh mengirim email dua kali
+        $this->postJson(route('webhooks.xendit'), $validPayload, ['x-callback-token' => 'audit_webhook_secret_token'])
+            ->assertOk()->assertJson(['status' => 'already_paid']);
+        Mail::assertSentCount(1);
+
+        // Customer tidak bisa memverifikasi pembayarannya sendiri di endpoint admin
         $this->actingAs(User::where('email', 'budi@example.com')->firstOrFail())
-            ->post(route('admin.orders.verify-payment', $order), ['action' => 'terima'])
+            ->post(route('admin.orders.verify-payment', $order), ['action' => 'lunas_kasir'])
             ->assertForbidden();
     }
 
@@ -403,7 +462,7 @@ class SecurityAuditRegressionTest extends TestCase
         $webGroup = app(\Illuminate\Contracts\Http\Kernel::class)->getMiddlewareGroups()['web'] ?? [];
         $this->assertContains(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class, $webGroup);
 
-        $mutatingActions = ['store', 'update', 'destroy', 'confirm', 'verifyPayment', 'cancel', 'adjust', 'uploadProof', 'logout'];
+        $mutatingActions = ['store', 'update', 'destroy', 'confirm', 'verifyPayment', 'cancel', 'adjust', 'payWithXendit', 'logout'];
 
         foreach (app('router')->getRoutes() as $route) {
             $methods = $route->methods();

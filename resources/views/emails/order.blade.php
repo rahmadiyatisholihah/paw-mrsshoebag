@@ -16,7 +16,7 @@
             <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin-bottom:16px;">
                 <tr><td style="color:#78716c;padding:3px 0;">No. Pesanan</td><td align="right"><strong>{{ $order->code }}</strong></td></tr>
                 <tr><td style="color:#78716c;padding:3px 0;">Status</td><td align="right"><strong>{{ $order->statusLabel() }}</strong></td></tr>
-                <tr><td style="color:#78716c;padding:3px 0;">Pembayaran</td><td align="right">QRIS · {{ $order->paymentLabel() }}</td></tr>
+                <tr><td style="color:#78716c;padding:3px 0;">Pembayaran</td><td align="right">{{ $order->paymentMethodLabel() }} · {{ $order->paymentLabel() }}</td></tr>
                 @if ($order->estimated_done && ! in_array($order->status, ['selesai', 'dibatalkan']))
                     <tr><td style="color:#78716c;padding:3px 0;">Estimasi selesai</td><td align="right">{{ $order->estimated_done->format('d/m/Y') }}</td></tr>
                 @endif
@@ -50,7 +50,7 @@
 
             <p style="margin:24px 0 0;">
                 @if ($order->canPay())
-                    <a href="{{ $order->link('pay') }}" style="display:inline-block;background:#1a1309;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;margin-right:8px;">Bayar QRIS</a>
+                    <a href="{{ $order->link('pay') }}" style="display:inline-block;background:#1a1309;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;margin-right:8px;">Bayar Sekarang</a>
                 @endif
                 <a href="{{ $order->link('show') }}" style="display:inline-block;background:#7d623d;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;">Lihat Pesanan</a>
             </p>

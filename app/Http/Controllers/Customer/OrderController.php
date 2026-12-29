@@ -7,10 +7,9 @@ use App\Models\Order;
 use App\Services\BookingService;
 use App\Services\OrderNotifier;
 use App\Services\WhatsAppService;
+use App\Services\XenditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -53,7 +52,7 @@ class OrderController extends Controller
         }
 
         return redirect()->to($order->link('pay'))
-            ->with('success', 'Booking ' . $order->code . ' berhasil! Silakan selesaikan pembayaran lewat QRIS.');
+            ->with('success', 'Booking ' . $order->code . ' berhasil! Silakan selesaikan pembayaran secara online atau bayar di toko.');
     }
 
     // Boleh dibuka oleh pemilik akun, atau siapa pun yang memegang link berisi token (?t=...).
@@ -69,116 +68,71 @@ class OrderController extends Controller
     {
         $this->authorizeOrder($request, $order);
 
+        // Jika customer baru kembali dari Xendit dan webhook belum tiba, sinkronisasi langsung ke API Xendit.
+        $syncedNow = false;
+        if ($order->payment_status !== 'lunas' && $order->xendit_invoice_id && XenditService::isConfigured()) {
+            $syncedNow = XenditService::syncOrderPayment($order);
+            if ($syncedNow) {
+                $order->refresh();
+            }
+        }
+
         $order->load('items');
+
+        $paymentSuccessBanner = $syncedNow || ($request->query('payment') === 'success' && $order->payment_status === 'lunas');
 
         return view('customer.orders.show', [
             'order' => $order,
             'statuses' => Order::STATUSES,
             'adminWaLink' => WhatsAppService::link($order->branchWhatsApp(), WhatsAppService::messageForAdmin($order)),
+            'paymentSuccessBanner' => $paymentSuccessBanner,
         ]);
     }
 
-    // Halaman bayar: tampilkan QRIS + form upload bukti bayar.
+    // Halaman bayar: pembayaran online otomatis lewat Xendit atau bayar nanti di toko.
     public function pay(Request $request, Order $order)
     {
         $this->authorizeOrder($request, $order);
+
+        if ($order->payment_status !== 'lunas' && $order->xendit_invoice_id && XenditService::isConfigured()) {
+            if (XenditService::syncOrderPayment($order)) {
+                $order->refresh();
+
+                return redirect()->to($order->link('show'))
+                    ->with('success', 'Pembayaran berhasil diterima! Status pesanan otomatis diperbarui menjadi Lunas.');
+            }
+        }
 
         if (! $order->canPay()) {
             return redirect()->to($order->link('show'));
         }
 
-        return view('customer.orders.pay', ['order' => $order->load('items')]);
+        return view('customer.orders.pay', [
+            'order' => $order->load('items'),
+            'xenditConfigured' => XenditService::isConfigured(),
+            'paymentFailedBanner' => $request->query('payment') === 'failed',
+        ]);
     }
 
-    // Customer upload screenshot bukti transfer QRIS. Admin lalu memverifikasi.
-    public function uploadProof(Request $request, Order $order)
+    // Buat/pakai ulang Invoice Xendit lalu arahkan customer ke halaman pembayaran resmi Xendit.
+    public function payWithXendit(Request $request, Order $order)
     {
         $this->authorizeOrder($request, $order);
         abort_unless($order->canPay(), 403);
 
-        $maxMb = config('laundry.proof_max_mb');
+        $result = XenditService::createOrReuseInvoice($order);
 
-        $request->validate([
-            'payment_proof' => 'required|file|mimes:jpg,jpeg,png,webp|mimetypes:image/jpeg,image/png,image/webp|dimensions:max_width=6000,max_height=6000|max:' . $maxMb * 1024, // aturan max memakai KB
-        ], [
-            'payment_proof.required' => 'Upload screenshot bukti pembayaran QRIS.',
-            'payment_proof.mimes' => 'Bukti bayar harus berupa gambar JPG, PNG, atau WebP.',
-            'payment_proof.mimetypes' => 'Bukti bayar harus berupa gambar JPG, PNG, atau WebP yang valid.',
-            'payment_proof.dimensions' => 'Dimensi gambar terlalu besar (maksimal 6000x6000 piksel).',
-            'payment_proof.max' => "Ukuran gambar maksimal {$maxMb} MB.",
-            'payment_proof.uploaded' => "Gambar gagal diupload. Pastikan ukurannya maksimal {$maxMb} MB, lalu coba lagi.",
-        ]);
-
-        $encodedProof = $this->encodeProofImage($request->file('payment_proof'));
-
-        DB::transaction(function () use ($order, $encodedProof) {
-            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
-            abort_unless($locked->canPay(), 403);
-
-            if ($locked->payment_proof && ! str_starts_with($locked->payment_proof, 'data:') && ! str_starts_with($locked->payment_proof, 'http')) {
-                try {
-                    Storage::disk('public')->delete($locked->payment_proof);
-                } catch (\Throwable) {
-                    // Abaikan jika filesystem read-only (mis. Vercel).
-                }
-            }
-
-            $locked->update([
-                'payment_proof' => $encodedProof,
-                'payment_status' => 'menunggu_verifikasi',
-            ]);
-        });
-
-        return redirect()->to($order->link('show'))
-            ->with('success', 'Bukti bayar terkirim. Admin akan memverifikasi pembayaranmu.');
-    }
-
-    // Kompresi gambar bukti bayar menjadi Data URI agar tersimpan permanen di database
-    // (berfungsi normal di lingkungan read-only seperti Vercel maupun container ephemeral).
-    private function encodeProofImage(\Illuminate\Http\UploadedFile $file): string
-    {
-        $raw = file_get_contents($file->getRealPath());
-        $mime = $file->getMimeType() ?: 'image/jpeg';
-
-        if ($raw === false || $raw === '') {
-            throw ValidationException::withMessages([
-                'payment_proof' => 'File gambar tidak dapat dibaca. Silakan coba upload ulang.',
-            ]);
+        if (! $result['ok']) {
+            return redirect()->to($order->link('pay'))
+                ->with('error', $result['message']);
         }
 
-        if (function_exists('imagecreatefromstring')) {
-            $img = @imagecreatefromstring($raw);
-            if ($img === false) {
-                throw ValidationException::withMessages([
-                    'payment_proof' => 'File tidak dikenali sebagai gambar yang valid. Gunakan JPG, PNG, atau WebP.',
-                ]);
-            }
-
-            $width = imagesx($img);
-            $height = imagesy($img);
-            $maxWidth = 1200;
-
-            if ($width > $maxWidth && $height > 0) {
-                $newHeight = (int) round($height * ($maxWidth / $width));
-                $resized = imagecreatetruecolor($maxWidth, $newHeight);
-                $white = imagecolorallocate($resized, 255, 255, 255);
-                imagefill($resized, 0, 0, $white);
-                imagecopyresampled($resized, $img, 0, 0, 0, 0, $maxWidth, $newHeight, $width, $height);
-                imagedestroy($img);
-                $img = $resized;
-            }
-
-            ob_start();
-            imagejpeg($img, null, 75);
-            $compressed = ob_get_clean();
-            imagedestroy($img);
-
-            if (is_string($compressed) && $compressed !== '') {
-                return 'data:image/jpeg;base64,' . base64_encode($compressed);
-            }
+        if (! empty($result['already_paid'])) {
+            return redirect()->to($order->link('show'))
+                ->with('success', 'Pembayaran sudah diterima! Status pesanan Lunas.');
         }
 
-        return 'data:' . $mime . ';base64,' . base64_encode($raw);
+        return redirect()->away($result['invoice_url']);
     }
 
     public function cancel(Request $request, Order $order)

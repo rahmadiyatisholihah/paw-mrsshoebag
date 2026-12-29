@@ -15,6 +15,11 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
 
+        // Endpoint webhook Xendit diverifikasi lewat header x-callback-token (bukan CSRF cookie browser).
+        $middleware->preventRequestForgery(except: [
+            'webhooks/xendit',
+        ]);
+
         // Dipakai di routes/web.php: ->middleware('role:pemilik') atau 'role:pemilik,staf'
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureRole::class,

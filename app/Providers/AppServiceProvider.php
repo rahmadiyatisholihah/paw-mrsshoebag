@@ -42,7 +42,8 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('register', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
         RateLimiter::for('booking', fn (Request $request) => Limit::perMinute(15)->by($request->ip()));
-        RateLimiter::for('upload-proof', fn (Request $request) => Limit::perMinute(15)->by($request->ip()));
+        RateLimiter::for('payment-init', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
+        RateLimiter::for('xendit-webhook', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
 
         Paginator::defaultView('partials.pagination');
 

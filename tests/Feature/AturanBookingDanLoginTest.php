@@ -66,7 +66,7 @@ class AturanBookingDanLoginTest extends TestCase
             $response->assertRedirect($order->link('show'));
             $this->assertTrue($order->needs_quote);
             $this->get($order->link('pay'))->assertRedirect($order->link('show'));
-            $this->post($order->link('upload-proof'))->assertForbidden();
+            $this->post($order->link('pay-xendit'))->assertForbidden();
             $this->get($order->link('show'))->assertSee('Menunggu harga final dari toko');
         }
 

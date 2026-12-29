@@ -99,28 +99,46 @@
     <aside class="grid gap-6">
         <section class="well" aria-labelledby="pq">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="pq" class="text-2xl">Bukti bayar QRIS</h2>
+                <h2 id="pq" class="text-2xl">Pembayaran</h2>
                 @include('partials.payment-badge', ['order' => $order])
             </div>
+            <dl class="grid gap-2 text-sm">
+                <div class="flex justify-between gap-3"><dt class="text-muted">Metode</dt><dd class="text-right font-bold">{{ $order->paymentMethodLabel() }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-muted">Total tagihan</dt><dd class="num text-right font-bold">@rupiah($order->total)</dd></div>
+                @if ($order->xendit_invoice_id)
+                    <div class="flex justify-between gap-3"><dt class="text-muted">Invoice Xendit</dt><dd class="num text-right text-xs break-all">{{ $order->xendit_invoice_id }}</dd></div>
+                @endif
+                @if ($order->paid_at)
+                    <div class="flex justify-between gap-3"><dt class="text-muted">Lunas pada</dt><dd class="text-right font-bold">{{ $order->paid_at->translatedFormat('j F Y, H.i') }}</dd></div>
+                @endif
+            </dl>
+
+            @if ($order->payment_status === 'belum_bayar' && $order->status !== 'dibatalkan' && ! $order->needs_quote)
+                <form method="POST" action="{{ route('admin.orders.verify-payment', $order) }}" class="mt-4" onsubmit="return confirm('Tandai pesanan ini Lunas (dibayar langsung di toko)?')">
+                    @csrf <input type="hidden" name="action" value="lunas_kasir">
+                    <button class="btn w-full" type="submit">Tandai Lunas (Bayar di Toko)</button>
+                </form>
+                <p class="mt-2 text-xs text-muted">Pembayaran online via Xendit otomatis berubah menjadi Lunas. Gunakan tombol ini jika customer membayar di kasir.</p>
+            @endif
+
             @if ($order->payment_proof)
                 @php
                     $proofSrc = str_starts_with($order->payment_proof, 'data:') || str_starts_with($order->payment_proof, 'http')
                         ? $order->payment_proof
                         : asset('storage/' . $order->payment_proof);
                 @endphp
-                @if (str_starts_with($proofSrc, 'data:'))
-                    <img class="max-h-96 w-full rounded-control border-2 border-ink bg-paper object-contain" src="{{ $proofSrc }}" alt="Bukti bayar dari {{ $order->customer_name }}" width="600" height="800">
-                @else
-                    <a href="{{ $proofSrc }}" target="_blank" rel="noopener">
+                <div class="mt-4">
+                    <p class="mb-2 text-xs font-bold text-muted">Bukti bayar lama</p>
+                    @if (str_starts_with($proofSrc, 'data:'))
                         <img class="max-h-96 w-full rounded-control border-2 border-ink bg-paper object-contain" src="{{ $proofSrc }}" alt="Bukti bayar dari {{ $order->customer_name }}" width="600" height="800">
-                    </a>
-                @endif
-            @else
-                <p class="text-sm text-muted">Belum ada bukti bayar.</p>
+                    @else
+                        <a href="{{ $proofSrc }}" target="_blank" rel="noopener">
+                            <img class="max-h-96 w-full rounded-control border-2 border-ink bg-paper object-contain" src="{{ $proofSrc }}" alt="Bukti bayar dari {{ $order->customer_name }}" width="600" height="800">
+                        </a>
+                    @endif
+                </div>
             @endif
-            @if ($order->paid_at)
-                <p class="mt-3 text-sm text-muted">Lunas {{ $order->paid_at->translatedFormat('j F Y, H.i') }}</p>
-            @endif
+
             @if ($order->payment_status === 'menunggu_verifikasi')
                 <div class="mt-4 grid grid-cols-2 gap-3">
                     <form method="POST" action="{{ route('admin.orders.verify-payment', $order) }}">

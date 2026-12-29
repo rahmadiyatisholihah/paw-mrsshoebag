@@ -2,11 +2,11 @@
 
 @section('title', 'Booking')
 @section('heading', 'Booking treatment')
-@section('subheading', 'Barang diantar sendiri ke toko, bayar lewat QRIS.')
+@section('subheading', 'Barang diantar sendiri ke toko, bayar online otomatis atau di toko.')
 
 @section('content')
 <ol class="steps mb-10" id="steps">
-    <li class="now">Pilih barang</li><li>Treatment</li><li>Tambahan</li><li>Ringkasan</li><li>Bayar QRIS</li>
+    <li class="now">Pilih barang</li><li>Treatment</li><li>Tambahan</li><li>Ringkasan</li><li>Pembayaran</li>
 </ol>
 
 <form id="bookingForm" method="POST" action="{{ route('customer.orders.store') }}" class="pb-32">
@@ -345,7 +345,7 @@
     $('count').textContent = cart.length + (pending ? 1 : 0);
     $('total').textContent = rp(total());
     const b = $('next');
-    const label = { 1: cart.length ? 'Lihat ringkasan' : 'Pilih barang dulu', 2: 'Lanjut', 3: 'Masukkan ke daftar', 4: cart.some(isQuote) ? 'Kirim booking' : 'Booking dan bayar QRIS' }[step];
+    const label = { 1: cart.length ? 'Lihat ringkasan' : 'Pilih barang dulu', 2: 'Lanjut', 3: 'Masukkan ke daftar', 4: cart.some(isQuote) ? 'Kirim booking' : 'Booking dan bayar' }[step];
     b.textContent = label;
     b.disabled = (step === 1 && !cart.length) || (step === 4 && !cart.length);
   }

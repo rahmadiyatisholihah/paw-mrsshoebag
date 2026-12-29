@@ -50,13 +50,13 @@ class Order extends Model
         'branch' => 'minangkabau',
         'status' => 'menunggu_konfirmasi',
         'payment_status' => 'belum_bayar',
-        'payment_method' => 'qris',
+        'payment_method' => 'xendit',
         'total' => 0,
         'needs_quote' => false,
     ];
 
     protected $fillable = [
-        'code', 'user_id', 'created_by', 'access_token', 'customer_name', 'email', 'whatsapp', 'branch', 'notes', 'is_express', 'on_site', 'items_received', 'status', 'total', 'needs_quote', 'payment_status', 'payment_method', 'payment_proof', 'paid_at', 'estimated_done', 'stock_used_at', 'admin_note',
+        'code', 'user_id', 'created_by', 'access_token', 'customer_name', 'email', 'whatsapp', 'branch', 'notes', 'is_express', 'on_site', 'items_received', 'status', 'total', 'needs_quote', 'payment_status', 'payment_method', 'payment_proof', 'xendit_invoice_id', 'xendit_external_id', 'xendit_invoice_url', 'xendit_invoice_amount', 'xendit_payment_channel', 'paid_at', 'estimated_done', 'stock_used_at', 'admin_note',
     ];
 
     protected function casts(): array
@@ -232,6 +232,21 @@ class Order extends Model
     public function paymentLabel(): string
     {
         return self::PAYMENT_STATUSES[$this->payment_status] ?? $this->payment_status;
+    }
+
+    // Label metode pembayaran yang mudah dibaca customer & staf.
+    public function paymentMethodLabel(): string
+    {
+        if ($this->xendit_payment_channel) {
+            return 'Xendit (' . $this->xendit_payment_channel . ')';
+        }
+
+        return match ($this->payment_method) {
+            'xendit' => 'Xendit (QRIS / VA / E-Wallet)',
+            'kasir' => 'Bayar di toko (Kasir)',
+            'qris' => 'QRIS',
+            default => strtoupper((string) ($this->payment_method ?: 'Xendit')),
+        };
     }
 
     // Pesanan masih bisa dibatalkan customer hanya saat belum dikonfirmasi.

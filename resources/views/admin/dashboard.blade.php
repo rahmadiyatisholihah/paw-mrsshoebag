@@ -13,7 +13,7 @@
 <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
     @foreach ([
         ['Perlu dikonfirmasi', $waitingOrders, route('admin.orders.index', ['status' => 'menunggu_konfirmasi'])],
-        ['Bukti bayar dicek', $waitingPayments, route('admin.orders.index', ['bayar' => 'menunggu_verifikasi'])],
+        ['Belum dibayar', $unpaidOrders, route('admin.orders.index', ['bayar' => 'belum_bayar'])],
         ['Sedang dikerjakan', $inProgress, route('admin.orders.index', ['status' => 'diproses'])],
         ['Siap diambil', $readyOrders, route('admin.orders.index', ['status' => 'siap_diambil'])],
     ] as [$label, $value, $link])

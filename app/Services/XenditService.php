@@ -1,0 +1,391 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Order;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+// Integrasi Payment Gateway Xendit (Invoice API v2 + verifikasi webhook).
+class XenditService
+{
+    public static function isConfigured(): bool
+    {
+        return filled(config('services.xendit.secret_key'));
+    }
+
+    public static function verifyWebhookToken(?string $token): bool
+    {
+        $expected = (string) config('services.xendit.webhook_token', '');
+
+        return $expected !== '' && is_string($token) && $token !== '' && hash_equals($expected, $token);
+    }
+
+    private static function baseUrl(): string
+    {
+        return rtrim((string) config('services.xendit.base_url', 'https://api.xendit.co'), '/');
+    }
+
+    private static function secretKey(): string
+    {
+        return (string) config('services.xendit.secret_key', '');
+    }
+
+    // Ambil status invoice terkini langsung dari server Xendit (server-to-server).
+    public static function getInvoice(string $invoiceId): ?array
+    {
+        if (! self::isConfigured() || trim($invoiceId) === '') {
+            return null;
+        }
+
+        try {
+            $response = Http::withBasicAuth(self::secretKey(), '')
+                ->acceptJson()
+                ->timeout(15)
+                ->get(self::baseUrl() . '/v2/invoices/' . rawurlencode($invoiceId));
+
+            if ($response->successful()) {
+                $data = $response->json();
+
+                return is_array($data) ? $data : null;
+            }
+
+            Log::warning('xendit.get_invoice_failed', [
+                'invoice_id' => $invoiceId,
+                'http_status' => $response->status(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('xendit.get_invoice_exception', [
+                'invoice_id' => $invoiceId,
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        return null;
+    }
+
+    // Buat invoice Xendit baru atau pakai ulang invoice PENDING yang nominalnya masih sama.
+    public static function createOrReuseInvoice(Order $order): array
+    {
+        if (! self::isConfigured()) {
+            return ['ok' => false, 'message' => 'Pembayaran online Xendit belum diaktifkan di server ini.'];
+        }
+
+        if (! $order->canPay()) {
+            return ['ok' => false, 'message' => 'Pesanan ini tidak dalam status yang dapat dibayar.'];
+        }
+
+        $order->loadMissing('items');
+
+        // Pakai ulang invoice lama jika nominal belum berubah dan statusnya masih PENDING.
+        if (
+            $order->xendit_invoice_id
+            && $order->xendit_invoice_url
+            && (int) $order->xendit_invoice_amount === (int) $order->total
+        ) {
+            $existing = self::getInvoice($order->xendit_invoice_id);
+            $existingStatus = strtoupper((string) ($existing['status'] ?? ''));
+
+            if (in_array($existingStatus, ['PAID', 'SETTLED'], true)) {
+                $sync = self::markPaidFromPayload($order, $existing);
+                if ($sync['status'] === 'paid') {
+                    self::notifyPaidSafely($order);
+                }
+
+                return [
+                    'ok' => true,
+                    'already_paid' => true,
+                    'invoice_url' => null,
+                    'invoice_id' => $existing['id'] ?? $order->xendit_invoice_id,
+                ];
+            }
+
+            if ($existingStatus === 'PENDING' && filled($existing['invoice_url'] ?? $order->xendit_invoice_url)) {
+                $url = (string) ($existing['invoice_url'] ?? $order->xendit_invoice_url);
+                if (str_starts_with($url, 'https://')) {
+                    return [
+                        'ok' => true,
+                        'already_paid' => false,
+                        'invoice_url' => $url,
+                        'invoice_id' => (string) ($existing['id'] ?? $order->xendit_invoice_id),
+                    ];
+                }
+            }
+        }
+
+        $externalId = $order->xendit_external_id
+            ? ($order->code . '-' . now()->timestamp)
+            : $order->code;
+
+        $payload = [
+            'external_id' => $externalId,
+            'amount' => (int) $order->total,
+            'currency' => 'IDR',
+            'description' => 'Pembayaran Booking ' . $order->code . ' - ' . config('laundry.name'),
+            'invoice_duration' => max(300, (int) config('services.xendit.invoice_duration', 86400)),
+            'success_redirect_url' => route('customer.orders.show', [
+                'order' => $order,
+                't' => $order->access_token,
+                'payment' => 'success',
+            ]),
+            'failure_redirect_url' => route('customer.orders.pay', [
+                'order' => $order,
+                't' => $order->access_token,
+                'payment' => 'failed',
+            ]),
+            'items' => self::buildInvoiceItems($order),
+        ];
+
+        if ($order->email) {
+            $payload['payer_email'] = $order->email;
+        }
+
+        $customer = array_filter([
+            'given_names' => $order->customer_name,
+            'email' => $order->email,
+            'mobile_number' => $order->whatsapp ? ('+' . ltrim($order->whatsapp, '+')) : null,
+        ]);
+        if ($customer !== []) {
+            $payload['customer'] = $customer;
+        }
+
+        try {
+            $response = Http::withBasicAuth(self::secretKey(), '')
+                ->acceptJson()
+                ->asJson()
+                ->timeout(15)
+                ->post(self::baseUrl() . '/v2/invoices', $payload);
+
+            if (! $response->successful()) {
+                Log::warning('xendit.create_invoice_failed', [
+                    'order_id' => $order->id,
+                    'order_code' => $order->code,
+                    'http_status' => $response->status(),
+                    'error_code' => $response->json('error_code'),
+                ]);
+
+                return [
+                    'ok' => false,
+                    'message' => 'Gagal menghubungi layanan pembayaran Xendit. Coba lagi beberapa saat atau pilih Bayar nanti di toko.',
+                ];
+            }
+
+            $data = $response->json();
+            $invoiceId = (string) ($data['id'] ?? '');
+            $invoiceUrl = (string) ($data['invoice_url'] ?? '');
+
+            if ($invoiceId === '' || ! str_starts_with($invoiceUrl, 'https://')) {
+                Log::warning('xendit.create_invoice_invalid_response', [
+                    'order_id' => $order->id,
+                    'order_code' => $order->code,
+                ]);
+
+                return [
+                    'ok' => false,
+                    'message' => 'Respons pembayaran Xendit tidak lengkap. Silakan coba lagi.',
+                ];
+            }
+
+            $order->update([
+                'payment_method' => 'xendit',
+                'xendit_invoice_id' => $invoiceId,
+                'xendit_external_id' => $externalId,
+                'xendit_invoice_url' => $invoiceUrl,
+                'xendit_invoice_amount' => (int) $order->total,
+            ]);
+
+            Log::info('audit.xendit_invoice_created', [
+                'order_id' => $order->id,
+                'order_code' => $order->code,
+                'invoice_id' => $invoiceId,
+                'amount' => (int) $order->total,
+            ]);
+
+            return [
+                'ok' => true,
+                'already_paid' => false,
+                'invoice_url' => $invoiceUrl,
+                'invoice_id' => $invoiceId,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('xendit.create_invoice_exception', [
+                'order_id' => $order->id,
+                'order_code' => $order->code,
+                'message' => $e->getMessage(),
+            ]);
+
+            return [
+                'ok' => false,
+                'message' => 'Koneksi ke Xendit sedang bermasalah. Silakan coba lagi atau pilih Bayar nanti di toko.',
+            ];
+        }
+    }
+
+    // Sinkronisasi status pembayaran langsung dari server Xendit (fallback saat customer redirect kembali).
+    public static function syncOrderPayment(Order $order): bool
+    {
+        if (
+            ! self::isConfigured()
+            || ! $order->xendit_invoice_id
+            || $order->payment_status === 'lunas'
+            || $order->status === 'dibatalkan'
+        ) {
+            return false;
+        }
+
+        $invoice = self::getInvoice($order->xendit_invoice_id);
+        if (! $invoice) {
+            return false;
+        }
+
+        $status = strtoupper((string) ($invoice['status'] ?? ''));
+
+        if (in_array($status, ['PAID', 'SETTLED'], true)) {
+            $result = self::markPaidFromPayload($order, $invoice);
+            if ($result['status'] === 'paid') {
+                self::notifyPaidSafely($order);
+
+                return true;
+            }
+        } elseif ($status === 'EXPIRED' && $order->xendit_invoice_url !== null) {
+            $order->update(['xendit_invoice_url' => null]);
+        }
+
+        return false;
+    }
+
+    // Tandai pesanan lunas secara atomik & idempotent setelah verifikasi status dan nominal Xendit.
+    public static function markPaidFromPayload(Order $order, array $payload): array
+    {
+        $status = strtoupper((string) ($payload['status'] ?? ''));
+        if (! in_array($status, ['PAID', 'SETTLED'], true)) {
+            return ['status' => 'ignored'];
+        }
+
+        $reportedRaw = $payload['paid_amount'] ?? $payload['amount'] ?? null;
+        $reportedAmount = is_numeric($reportedRaw) ? (int) round((float) $reportedRaw) : null;
+        $invoiceId = isset($payload['id']) ? (string) $payload['id'] : null;
+
+        return DB::transaction(function () use ($order, $payload, $reportedAmount, $invoiceId) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->payment_status === 'lunas') {
+                return ['status' => 'already_paid'];
+            }
+
+            if ($locked->status === 'dibatalkan') {
+                Log::warning('audit.xendit_paid_cancelled_order', [
+                    'order_id' => $locked->id,
+                    'order_code' => $locked->code,
+                    'invoice_id' => $invoiceId,
+                ]);
+
+                return ['status' => 'cancelled'];
+            }
+
+            if ($reportedAmount === null || $reportedAmount !== (int) $locked->total) {
+                Log::warning('audit.xendit_amount_mismatch', [
+                    'order_id' => $locked->id,
+                    'order_code' => $locked->code,
+                    'invoice_id' => $invoiceId,
+                    'expected' => (int) $locked->total,
+                    'received' => $reportedAmount,
+                ]);
+
+                return ['status' => 'amount_mismatch'];
+            }
+
+            $channel = trim((string) ($payload['payment_channel'] ?? $payload['payment_method'] ?? 'XENDIT'));
+            $channel = mb_substr($channel !== '' ? $channel : 'XENDIT', 0, 60);
+
+            $paidAt = now();
+            if (! empty($payload['paid_at'])) {
+                try {
+                    $paidAt = Carbon::parse((string) $payload['paid_at']);
+                } catch (\Throwable) {
+                    $paidAt = now();
+                }
+            }
+
+            $locked->update([
+                'payment_status' => 'lunas',
+                'payment_method' => 'xendit',
+                'xendit_invoice_id' => $invoiceId ?: $locked->xendit_invoice_id,
+                'xendit_payment_channel' => $channel,
+                'paid_at' => $paidAt,
+            ]);
+
+            Log::info('audit.xendit_payment_paid', [
+                'order_id' => $locked->id,
+                'order_code' => $locked->code,
+                'invoice_id' => $invoiceId,
+                'amount' => $reportedAmount,
+                'channel' => $channel,
+            ]);
+
+            return ['status' => 'paid'];
+        });
+    }
+
+    public static function notifyPaidSafely(Order $order): void
+    {
+        try {
+            OrderNotifier::notify($order->fresh('items'), 'Pembayaran diterima');
+        } catch (\Throwable $e) {
+            Log::warning('xendit.notify_paid_failed', [
+                'order_id' => $order->id,
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    // Susun rincian item invoice dengan jumlah total yang selalu persis sama dengan $order->total.
+    private static function buildInvoiceItems(Order $order): array
+    {
+        $items = [];
+        $sum = 0;
+
+        foreach ($order->items as $item) {
+            $subtotal = (int) $item->subtotal;
+            if ($subtotal <= 0) {
+                $sum = -1;
+                break;
+            }
+            $name = mb_substr($item->item_name . ' - ' . $item->service_name . ' (' . $item->qtyLabel() . ')', 0, 250);
+            $items[] = [
+                'name' => $name,
+                'quantity' => 1,
+                'price' => $subtotal,
+            ];
+            $sum += $subtotal;
+        }
+
+        if ($sum > 0 && $order->is_express) {
+            $extra = $order->itemsTotal() * max(0, (int) config('laundry.express_multiplier', 2) - 1);
+            if ($extra > 0) {
+                $items[] = ['name' => 'Layanan Express (2x harga)', 'quantity' => 1, 'price' => $extra];
+                $sum += $extra;
+            }
+        }
+
+        if ($sum > 0 && $order->on_site) {
+            $fee = (int) config('laundry.on_site_fee', 100000);
+            if ($fee > 0) {
+                $items[] = ['name' => 'Home Service (dikerjakan di lokasi)', 'quantity' => 1, 'price' => $fee];
+                $sum += $fee;
+            }
+        }
+
+        if ($sum !== (int) $order->total || $items === []) {
+            return [[
+                'name' => 'Treatment ' . $order->code . ' - ' . config('laundry.name'),
+                'quantity' => 1,
+                'price' => (int) $order->total,
+            ]];
+        }
+
+        return $items;
+    }
+}

@@ -98,7 +98,7 @@ class WhatsAppService
 
         $lines[] = '';
         if ($order->canPay()) {
-            $lines[] = 'Bayar via QRIS: ' . $order->link('pay');
+            $lines[] = 'Bayar online: ' . $order->link('pay');
         }
         if ($order->needsDropOff()) {
             $lines[] = 'Silakan antar barang ke toko: ' . $order->branchName();

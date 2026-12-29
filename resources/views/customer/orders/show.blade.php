@@ -15,6 +15,10 @@
 @endsection
 
 @section('content')
+@if (! empty($paymentSuccessBanner) && ! session('success'))
+    <p class="flash flash-ok" role="status">Pembayaran berhasil diterima! Status pesanan otomatis diperbarui menjadi Lunas.</p>
+@endif
+
 <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
     <div class="grid gap-6">
         <section class="card" aria-labelledby="prog">
@@ -38,18 +42,19 @@
             <h2 id="pay" class="card-title">Pembayaran</h2>
             <dl class="grid gap-3 text-sm">
                 <div class="flex justify-between gap-3"><dt class="text-muted">Status</dt><dd>@include('partials.payment-badge', ['order' => $order])</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-muted">Metode</dt><dd class="font-bold">QRIS</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-muted">Metode</dt><dd class="text-right font-bold">{{ $order->paymentMethodLabel() }}</dd></div>
+                @if ($order->paid_at)<div class="flex justify-between gap-3"><dt class="text-muted">Dibayar</dt><dd class="text-right font-bold">{{ $order->paid_at->translatedFormat('j F Y, H.i') }}</dd></div>@endif
                 <div class="flex justify-between gap-3"><dt class="text-muted">Perkiraan selesai</dt><dd class="text-right font-bold">{{ $order->estimated_done?->translatedFormat('j F Y') ?? 'Menunggu toko' }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-muted">Kecepatan</dt><dd class="font-bold">{{ $order->is_express ? 'Express' : 'Reguler' }}</dd></div>
                 @if ($order->on_site)<div class="flex justify-between gap-3"><dt class="text-muted">Layanan</dt><dd class="font-bold">Home Service</dd></div>@endif
             </dl>
             <div class="mt-4">
                 @if ($order->canPay())
-                    <a class="btn w-full" href="{{ $order->link('pay') }}">Bayar dengan QRIS</a>
+                    <a class="btn w-full" href="{{ $order->link('pay') }}">Bayar sekarang</a>
                 @elseif ($order->needs_quote && $order->status !== 'dibatalkan')
                     <p class="text-sm text-muted">Menunggu harga final dari toko. Kamu bisa membayar setelah harganya pasti.</p>
                 @elseif ($order->payment_status === 'menunggu_verifikasi')
-                    <p class="text-sm text-muted">Bukti bayar sedang diperiksa toko.</p>
+                    <p class="text-sm text-muted">Pembayaran sedang diperiksa toko.</p>
                 @endif
             </div>
         </section>
